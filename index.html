@@ -798,7 +798,8 @@ const PLANO_FB3={
 const PLANO_FB3_ID="fb3-2026-11";
 const PLANO_PPL6={
  A:{letra:"A",nome:"Push A",foco:"Peito (supino reto) · ombro · tríceps",cardio:true,pernas:false,
-  geral:{equip:"Bicicleta",min:5,int:"PSE 3–4/10 — só para aquecer, sem cansar."},
+  geral:{equip:"Esteira ou bicicleta",min:6,int:"PSE 3–4/10 — conversa fácil, só para subir a temperatura.",mob:["Rotação de ombros com elástico ou cabo leve — 15 para cada lado","Abertura de peitoral na porta ou no rack — 2 × 20 s","Flexão de braço lenta — 10 reps (sem pressa, só acordar o peito)"]},
+  cardioPlan:{quando:"Após o treino",equip:"Esteira inclinada (12% · caminhada) ou bicicleta",min:25,int:"Zona 2 — PSE 4–5/10: dá para conversar frases inteiras, respirando pelo nariz.",obs:"Queima gordura sem atrapalhar a perna, que treina amanhã ou depois."},
   exercicios:[
   {nome:"Supino reto com halteres",tipo:"composto",sets:4,repMin:6,repMax:10,rir:"2",rirMin:2,desc:"2,5–3 min",ref:null,passo:2,alt:"Supino reto na máquina",altRef:20,
    aq:[[50,8,"60 s"],[75,3,"90 s"]],musc:{"Peito":1,"Tríceps":0.5},
@@ -815,7 +816,8 @@ const PLANO_PPL6={
    aq:[],aqNota:"Sem aquecimento: cotovelo já aquecido.",musc:{"Tríceps":1},alerta:"Estreia: calibre hoje. Carga por halter. Se incomodar o cotovelo, troque pelo francês na corda.",nota:"Pegada neutra, halteres descem ao lado da cabeça; cotovelos apontados para cima."}
  ]},
  B:{letra:"B",nome:"Pull A",foco:"Costas (largura) · trapézio · bíceps",cardio:true,pernas:false,
-  geral:{equip:"Bicicleta",min:5,int:"PSE 3–4/10 — só para aquecer, sem cansar."},
+  geral:{equip:"Remo ergômetro ou bicicleta",min:6,int:"PSE 3–4/10 — já puxa o padrão das costas.",mob:["Dead hang na barra — 2 × 20 s (solta a coluna e aquece a pegada)","Face pull com elástico leve — 15 reps","Puxada com elástico (lat) — 15 reps"]},
+  cardioPlan:{quando:"Após o treino",equip:"Esteira inclinada ou elíptico",min:25,int:"Zona 2 — PSE 4–5/10.",obs:"Pode ser em outro horário do dia se preferir; o efeito é o mesmo."},
   exercicios:[
   {nome:"Puxada aberta (pulldown)",tipo:"composto",sets:4,repMin:6,repMax:10,rir:"1–2",rirMin:1,desc:"2–2,5 min",ref:40,alt:"Barra fixa",
    aq:[[50,8,"60 s"],[75,4,"90 s"]],musc:{"Costas":1,"Bíceps":0.5,"Delt. posterior":0.5},nota:"Puxe até a clavícula; controle a subida."},
@@ -833,7 +835,8 @@ const PLANO_PPL6={
    aq:[],aqNota:"Sem aquecimento.",musc:{"Bíceps":1},nota:"Cotovelo atrás — bíceps alongado."}
  ]},
  C:{letra:"C",nome:"Legs A",foco:"Agachamento · posteriores · quadríceps",cardio:false,pernas:true,
-  geral:{equip:"Bicicleta",min:5,int:"PSE 3–4/10 — só para aquecer, sem cansar."},
+  geral:{equip:"Bicicleta",min:8,int:"PSE 3–4/10 — pernas precisam de mais tempo que o tronco.",mob:["Mobilidade de quadril (agachamento profundo segurando) — 3 × 20 s","Agachamento só com o peso do corpo — 15 reps","Elevação de panturrilha em pé — 20 reps"]},
+  cardioPlan:{quando:"Após o treino",equip:"Bicicleta leve",min:12,int:"PSE 3/10 — só soltar a perna.",obs:"Dia de perna: nada de cardio longo. Se quiser caminhar, deixe para a noite, leve."},
   exercicios:[
   {nome:"Agachamento",tipo:"composto",sets:4,repMin:6,repMax:10,rir:"2",rirMin:2,desc:"2,5–3 min",ref:50,barra:20,
    aq:[[0,8,"30 s"],[50,6,"60 s"],[70,4,"90 s"],[85,2,"2 min"]],musc:{"Quadríceps":1,"Glúteos":1},
@@ -852,7 +855,8 @@ const PLANO_PPL6={
    aq:[],aqNota:"Pule se o tempo apertar.",musc:{"Abdômen":1},nota:"Flexione o tronco; quadril parado."}
  ]},
  D:{letra:"D",nome:"Push B",foco:"Peito (inclinado) · ombro · tríceps",cardio:true,pernas:false,
-  geral:{equip:"Bicicleta",min:5,int:"PSE 3–4/10 — só para aquecer, sem cansar."},
+  geral:{equip:"Esteira ou bicicleta",min:6,int:"PSE 3–4/10 — conversa fácil.",mob:["Rotação de ombros com elástico — 15 para cada lado","Elevação lateral com elástico ou 2 kg — 20 reps","Abertura de peitoral — 2 × 20 s"]},
+  cardioPlan:{quando:"Após o treino",equip:"Esteira inclinada (12% · caminhada) ou bicicleta",min:25,int:"Zona 2 — PSE 4–5/10.",obs:"Mesma lógica do treino A."},
   exercicios:[
   {nome:"Supino inclinado com halteres",tipo:"composto",sets:4,repMin:6,repMax:10,rir:"1–2",rirMin:1,desc:"2,5 min",ref:20,passo:2,
    aq:[[50,8,"60 s"],[75,3,"90 s"]],musc:{"Peito":1,"Tríceps":0.5},nota:"Banco 30–45°. Carga por halter. Desça controlado até alongar."},
@@ -870,7 +874,8 @@ const PLANO_PPL6={
    aq:[],aqNota:"Sem aquecimento.",musc:{"Tríceps":1,"Peito":0.5},alerta:"Peso do corpo: registre 0 kg (ou o lastro). Pare se doer o ombro.",nota:"Tronco reto para focar tríceps; desça até 90° no cotovelo."}
  ]},
  E:{letra:"E",nome:"Pull B",foco:"Costas (espessura) · trapézio · bíceps",cardio:true,pernas:false,
-  geral:{equip:"Bicicleta",min:5,int:"PSE 3–4/10 — só para aquecer, sem cansar."},
+  geral:{equip:"Remo ergômetro ou bicicleta",min:6,int:"PSE 3–4/10 — já puxa o padrão das costas.",mob:["Dead hang na barra — 2 × 20 s","Face pull com elástico leve — 15 reps","Encolhimento sem carga — 15 reps (acorda o trapézio)"]},
+  cardioPlan:{quando:"Após o treino",equip:"Esteira inclinada ou elíptico",min:25,int:"Zona 2 — PSE 4–5/10.",obs:"Se o tempo apertar, 15 min já valem."},
   exercicios:[
   {nome:"Remada pegada neutra",tipo:"composto",sets:4,repMin:6,repMax:10,rir:"1–2",rirMin:1,desc:"2–2,5 min",ref:45,
    aq:[[50,8,"60 s"],[75,4,"90 s"]],musc:{"Costas":1,"Bíceps":0.5,"Delt. posterior":0.5},nota:"Cotovelos para trás; aperte as escápulas."},
@@ -888,7 +893,8 @@ const PLANO_PPL6={
    aq:[],aqNota:"Sem aquecimento.",musc:{"Bíceps":1},alerta:"Estreia: calibre hoje. Carga por halter; anote as reps de um braço.",nota:"Sentado, cotovelo apoiado na coxa; controle a descida."}
  ]},
  F:{letra:"F",nome:"Legs B",foco:"Leg press · hack · posteriores",cardio:false,pernas:true,
-  geral:{equip:"Bicicleta",min:5,int:"PSE 3–4/10 — só para aquecer, sem cansar."},
+  geral:{equip:"Bicicleta",min:8,int:"PSE 3–4/10 — pernas precisam de mais tempo.",mob:["Mobilidade de tornozelo (joelho à parede) — 10 para cada lado","Ponte de glúteo no chão — 15 reps","Agachamento só com o peso do corpo — 15 reps"]},
+  cardioPlan:{quando:"Após o treino",equip:"Bicicleta leve",min:12,int:"PSE 3/10 — só soltar a perna.",obs:"Dia de perna: cardio curto para não atrapalhar a recuperação."},
   exercicios:[
   {nome:"Leg press",tipo:"composto",sets:4,repMin:10,repMax:15,rir:"2",rirMin:2,desc:"2–2,5 min",ref:170,
    aq:[[40,10,"60 s"],[70,5,"90 s"]],musc:{"Quadríceps":1,"Glúteos":0.5},alerta:"Nunca RIR 0 (em 15/11 a 1ª série foi 240 kg até a falha). Solte o ar na subida.",nota:"Lombar sempre apoiada no encosto."},
@@ -963,7 +969,7 @@ function geralHtml(w){
   if(w.opcional)h+=`<div class="aq-none" style="margin:0 2px 10px">Treino OPCIONAL — só em dia verde, sem perna no dia seguinte e nunca antes do treino A.</div>`;
   if(!w.geral)return h;
   const f=S.draft&&S.draft.geral&&S.draft.geral.feito;
-  return h+`<div class="ex"><div class="aq-geral"><div style="flex:1"><div class="aq-hd">🔥 AQUECIMENTO GERAL</div><div class="n">${w.geral.equip} · ${w.geral.min} min</div><div class="small muted">${w.geral.int}</div></div><button class="aq-chk ${f?'on':''}" id="aqGeral" title="Marcar como feito">✓</button></div></div>`;
+  return h+`<div class="ex"><div class="aq-geral"><div style="flex:1"><div class="aq-hd">🔥 AQUECIMENTO GERAL</div><div class="n">${w.geral.equip} · ${w.geral.min} min</div><div class="small muted">${w.geral.int}</div>${(w.geral.mob&&w.geral.mob.length)?`<div class="small muted" style="margin-top:6px"><b>Antes da 1ª série:</b><br>• ${w.geral.mob.join("<br>• ")}</div>`:""}</div><button class="aq-chk ${f?'on':''}" id="aqGeral" title="Marcar como feito">✓</button></div></div>`;
 }
 function aqHtml(ex,i,d,rf){
   let h=ex.alt?`<button class="sub-btn" data-sub="${i}">↔ ${d.sub?'voltar para '+ex.nome:'aparelho ocupado? usar '+ex.alt}</button>`:"";
@@ -993,6 +999,15 @@ function finalizarEx(exs,w){
     if(feitos.length)o.aquecimento=feitos;
     return o;
   });
+}
+function renderCardio(w){
+  let el=document.getElementById("cardioCard");
+  const c=w&&w.cardioPlan;
+  if(!c){if(el)el.remove();return;}
+  if(!el){el=document.createElement("div");el.id="cardioCard";el.className="card";el.style.marginTop="14px";document.getElementById("exList").insertAdjacentElement("afterend",el);}
+  el.innerHTML=`<h2 style="font-size:16px;margin-bottom:2px">🏃 Cardio · ${c.quando.toLowerCase()}</h2>
+    <p class="small muted" style="margin-bottom:6px">${c.equip} · <b>${c.min} min</b></p>
+    <div class="nota">${c.int}</div>${c.obs?`<div class="small muted" style="margin-top:6px">${c.obs}</div>`:""}`;
 }
 function renderVolSemana(){
   let el=document.getElementById("volSemana");
@@ -1725,7 +1740,7 @@ function renderToday(){
       ${ex.alerta?`<div class="alerta">⚠️ ${ex.alerta}</div>`:''}<div class="nota">${ex.nota}</div>${aqHtml(ex,i,d,rf)}<div class="sets">${setsHtml}</div>
       <button class="toggle-sets">${filled?'Ocultar séries':'Registrar séries'}</button></div>`;
   }).join("");
-  bindEx();bindPlano();renderVolSemana();renderProgress();
+  bindEx();bindPlano();renderCardio(w);renderVolSemana();renderProgress();
 }
 function bindEx(){
   document.querySelectorAll(".toggle-sets").forEach(b=>b.onclick=e=>{const ex=e.target.closest(".ex");ex.classList.toggle("open");e.target.textContent=ex.classList.contains("open")?"Ocultar séries":"Registrar séries";});
