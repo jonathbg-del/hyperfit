@@ -221,6 +221,13 @@ nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:color-mix(in sr
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;color:var(--faint);font-size:10.5px;font-weight:700;border-radius:12px}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button.active{color:var(--accent)}
+#descanso{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);z-index:59;background:var(--elev);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:9px 16px 11px;min-width:190px;text-align:center;opacity:0;pointer-events:none;transition:.25s}
+#descanso.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+#descanso .dl{font-size:11.5px;color:var(--muted);font-weight:700;letter-spacing:.3px}
+#descanso .dt{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+#descanso .db{height:4px;border-radius:3px;background:var(--border);margin-top:6px;overflow:hidden}
+#descanso .db i{display:block;height:100%;background:var(--accent);width:100%}
+#descanso.fim .dt{color:var(--accent)}
 .toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:var(--elev);color:var(--text);border:1px solid var(--border);padding:11px 18px;border-radius:12px;font-weight:700;font-size:14px;box-shadow:var(--shadow);z-index:60;opacity:0;pointer-events:none;transition:.3s;max-width:90%;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(-6px)}
 .link{color:var(--accent);font-weight:700}
@@ -507,6 +514,7 @@ details pre{background:var(--bg);border:1px solid var(--border);border-radius:10
 
 <div class="sheet" id="metricSheet"><div class="sheet-card"><div class="grabber"></div><div id="msBody"></div></div></div>
 <div class="toast" id="toast"></div>
+<div id="descanso" title="Toque para fechar"><div class="dl">DESCANSO</div><div class="dt">1:00</div><div class="db"><i></i></div></div>
 
 <script>
 /* ================= DADOS ================= */
@@ -1789,16 +1797,49 @@ function bindObs(){
     e.obs.splice(k,1);save();renderToday();
   });
 }
+/* ---------- cronômetro de descanso ----------
+   Ao registrar uma série (reps preenchidas e campo fechado, ou RIR tocado)
+   conta 1 min só como referência e PARA sozinho — não precisa cancelar.
+   Usa o relógio real, então segue certo mesmo com a tela bloqueada. */
+const DESCANSO_SEG=60;
+let descFim=0,descTick=null,descSetKey=null,descOcultar=null,descAudio=null;
+function iniciarDescanso(setKey){
+  // mesma série mexida de novo enquanto conta (ex.: reps e depois RIR) não reinicia
+  if(setKey&&setKey===descSetKey&&Date.now()<descFim)return;
+  descSetKey=setKey;
+  try{descAudio=descAudio||new (window.AudioContext||window.webkitAudioContext)();if(descAudio.state==="suspended")descAudio.resume();}catch(e){}
+  descFim=Date.now()+DESCANSO_SEG*1000;
+  clearInterval(descTick);clearTimeout(descOcultar);
+  const el=document.getElementById("descanso");el.classList.remove("fim");el.classList.add("on");
+  el.querySelector(".dl").textContent="DESCANSO";
+  atualizarDescanso();descTick=setInterval(atualizarDescanso,250);
+}
+function atualizarDescanso(){
+  const el=document.getElementById("descanso");
+  const rest=Math.max(0,descFim-Date.now()),seg=Math.ceil(rest/1000);
+  el.querySelector(".dt").textContent=`${Math.floor(seg/60)}:${String(seg%60).padStart(2,"0")}`;
+  el.querySelector(".db i").style.width=(rest/(DESCANSO_SEG*1000)*100)+"%";
+  if(rest>0)return;
+  clearInterval(descTick);descTick=null;
+  el.classList.add("fim");el.querySelector(".dl").textContent="DESCANSO CONCLUÍDO";el.querySelector(".dt").textContent="Bora ✔";
+  try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){}
+  try{if(descAudio){const o=descAudio.createOscillator(),g=descAudio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15,descAudio.currentTime);g.gain.exponentialRampToValueAtTime(.001,descAudio.currentTime+.5);o.connect(g);g.connect(descAudio.destination);o.start();o.stop(descAudio.currentTime+.5);}}catch(e){}
+  descOcultar=setTimeout(fecharDescanso,4000);
+}
+function fecharDescanso(){clearInterval(descTick);descTick=null;clearTimeout(descOcultar);descFim=0;document.getElementById("descanso").classList.remove("on","fim");}
+document.getElementById("descanso").onclick=fecharDescanso;
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&descTick)atualizarDescanso();});
 function bindEx(){
   document.querySelectorAll(".toggle-sets").forEach(b=>b.onclick=e=>{const ex=e.target.closest(".ex");ex.classList.toggle("open");e.target.textContent=ex.classList.contains("open")?"Ocultar séries":"Registrar séries";});
   document.querySelectorAll(".ex-hd").forEach(h=>h.onclick=()=>h.closest(".ex").classList.toggle("open"));
   document.querySelectorAll(".set-row").forEach(row=>{const ei=+row.dataset.ex,si=+row.dataset.set;
     row.querySelector(".s-load").oninput=e=>{S.draft.ex[ei].sets[si].load=e.target.value;save();};
     row.querySelector(".s-reps").oninput=e=>{S.draft.ex[ei].sets[si].reps=e.target.value;save();};
-    row.querySelectorAll(".s-rir").forEach(btn=>btn.onclick=()=>{S.draft.ex[ei].sets[si].rir=btn.dataset.v;row.querySelectorAll(".s-rir").forEach(x=>x.classList.remove("on"));btn.classList.add("on");save();});});
+    row.querySelector(".s-reps").onchange=e=>{if(Number(e.target.value)>0)iniciarDescanso(curLetra+"|"+ei+"|"+si);};
+    row.querySelectorAll(".s-rir").forEach(btn=>btn.onclick=()=>{S.draft.ex[ei].sets[si].rir=btn.dataset.v;row.querySelectorAll(".s-rir").forEach(x=>x.classList.remove("on"));btn.classList.add("on");save();if(Number(S.draft.ex[ei].sets[si].reps)>0)iniciarDescanso(curLetra+"|"+ei+"|"+si);});});
 }
 document.getElementById("clearSession").onclick=()=>{if(confirm("Limpar o registro deste treino?")){S.draft=null;save();renderToday();toast("Limpo");}};
-document.getElementById("finishSession").onclick=()=>{ensureDraft();const w=PROGRAMA[curLetra];const sess={data:todayISO(),letra:curLetra,nome:w.nome,finished:true,ex:planoAtivo()?finalizarEx(JSON.parse(JSON.stringify(S.draft.ex)),w):JSON.parse(JSON.stringify(S.draft.ex))};if(planoAtivo()){sess.plano=PLANO_ID;if(S.draft.geral&&S.draft.geral.feito&&w.geral)sess.aquecimentoGeral={equip:w.geral.equip,min:w.geral.min};}if(!sess.ex.some(e=>e.sets.some(t=>t.reps))){toast("Registre ao menos uma série");return;}S.sessions.push(sess);S.draft=null;save();addChat("bot",sessionSummary(sess));toast("Treino salvo ✔");initToday();switchView("coach");};
+document.getElementById("finishSession").onclick=()=>{fecharDescanso();ensureDraft();const w=PROGRAMA[curLetra];const sess={data:todayISO(),letra:curLetra,nome:w.nome,finished:true,ex:planoAtivo()?finalizarEx(JSON.parse(JSON.stringify(S.draft.ex)),w):JSON.parse(JSON.stringify(S.draft.ex))};if(planoAtivo()){sess.plano=PLANO_ID;if(S.draft.geral&&S.draft.geral.feito&&w.geral)sess.aquecimentoGeral={equip:w.geral.equip,min:w.geral.min};}if(!sess.ex.some(e=>e.sets.some(t=>t.reps))){toast("Registre ao menos uma série");return;}S.sessions.push(sess);S.draft=null;save();addChat("bot",sessionSummary(sess));toast("Treino salvo ✔");initToday();switchView("coach");};
 function sessionSummary(sess){const w=PROGRAMA[sess.letra];let up=[],hold=[];w.exercicios.forEach(ex=>{const e=sess.ex.find(x=>x.nome===ex.nome);if(!e)return;const work=e.sets.filter(t=>Number(t.reps)>0);if(!work.length)return;const allTop=work.every(t=>Number(t.reps)>=ex.repMax)&&work.length>=setsFor(ex);if(allTop){const inc=INCREMENTO[ex.tipo]||2.5;const base=Math.max(...work.map(t=>Number(t.load)||0));up.push(`${ex.nome}: bateu o topo → **${base+inc}${ex.tipo==='iso-tempo'?'s':'kg'}** na próxima`);}else hold.push(ex.nome);});let t=`**Treino ${sess.letra} · ${w.nome} registrado** (${fmtDate(sess.data)})\nTonelagem: ${Math.round(tonnage(sess)).toLocaleString('pt-BR')} kg\n\n`;if(up.length)t+="🟢 **Sobe carga na próxima:**\n• "+up.join("\n• ")+"\n\n";if(hold.length)t+="🟡 **Manter e fechar reps:** "+hold.join(", ")+".\n\n";const notas=[];sess.ex.forEach(e=>(e.obs||[]).forEach(o=>notas.push(`${e.nome} (${o.h}): ${o.txt}`)));
   if(notas.length)t+="📝 **Suas anotações de hoje:**\n• "+notas.join("\n• ")+"\n\n";
   t+="Referências atualizadas. Próximo: **"+nextLetter()+" · "+PROGRAMA[nextLetter()].nome+"**.";return t;}
