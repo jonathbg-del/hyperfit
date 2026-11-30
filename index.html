@@ -2069,6 +2069,10 @@ async function addChatImg(role,text,dataUrl){
 function chatNoFim(){
   const log=document.getElementById("chatLog");
   if(!log)return;
+  // Só rola quando o Coach está na tela. Antes, ao abrir o app, o chat era
+  // montado em segundo plano e empurrava a tela de treino para o final.
+  const vc=document.getElementById("view-coach");
+  if(!vc||!vc.classList.contains("active"))return;
   const doc=document.scrollingElement||document.documentElement;
   // se a div tiver barra própria (telas largas), rola ela também
   if(log.scrollHeight>log.clientHeight+4)log.scrollTop=log.scrollHeight;
@@ -2484,7 +2488,9 @@ document.getElementById("fbHelp").textContent=`1. console.firebase.google.com �
 /* ================= BOOT ================= */
 applyTheme();document.getElementById("geminiKey").value=S.settings.geminiKey||"";
 renderWater();renderMeds();renderExames();renderUsoArmz();renderPerfil();
+try{if("scrollRestoration" in history)history.scrollRestoration="manual";}catch(e){}
 initToday();initDiary();renderChat();renderSyncUI();
+window.scrollTo(0,0);
 /* Android pode encerrar a aba a qualquer momento ao trocar de app.
    Grava imediatamente sempre que a tela é escondida. */
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")save(true);});
