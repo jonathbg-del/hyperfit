@@ -1809,7 +1809,16 @@ function bindObs(){
    conta 1 min só como referência e PARA sozinho — não precisa cancelar.
    Usa o relógio real, então segue certo mesmo com a tela bloqueada. */
 const DESCANSO_SEG=60;
-let descFim=0,descTick=null,descSetKey=null,descOcultar=null,descAudio=null;
+let descFim=0,descTick=null,descSetKey=null,descOcultar=null,descAudio=null,descWake=null;
+/* Mantém a tela acesa enquanto o cronômetro está na tela (Wake Lock).
+   Se o aparelho não suportar, o cronômetro funciona igual — só a tela pode apagar. */
+async function prenderTela(){
+  try{if(!("wakeLock" in navigator)||document.hidden||(descWake&&!descWake.released))return;
+    descWake=await navigator.wakeLock.request("screen");
+    if(!document.getElementById("descanso").classList.contains("on"))soltarTela(); // fechou enquanto pedia
+  }catch(e){descWake=null;}
+}
+function soltarTela(){try{if(descWake)descWake.release();}catch(e){}descWake=null;}
 function iniciarDescanso(setKey){
   // mesma série mexida de novo enquanto conta (ex.: reps e depois RIR) não reinicia
   if(setKey&&setKey===descSetKey&&Date.now()<descFim)return;
@@ -1820,6 +1829,7 @@ function iniciarDescanso(setKey){
   const el=document.getElementById("descanso");el.classList.remove("fim","final");el.classList.add("on");
   el.querySelector(".dl").textContent="DESCANSO";
   atualizarDescanso();descTick=setInterval(atualizarDescanso,250);
+  prenderTela();
 }
 function atualizarDescanso(){
   const el=document.getElementById("descanso");
@@ -1834,9 +1844,9 @@ function atualizarDescanso(){
   try{if(descAudio){const o=descAudio.createOscillator(),g=descAudio.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15,descAudio.currentTime);g.gain.exponentialRampToValueAtTime(.001,descAudio.currentTime+.5);o.connect(g);g.connect(descAudio.destination);o.start();o.stop(descAudio.currentTime+.5);}}catch(e){}
   descOcultar=setTimeout(fecharDescanso,4000);
 }
-function fecharDescanso(){clearInterval(descTick);descTick=null;clearTimeout(descOcultar);descFim=0;document.getElementById("descanso").classList.remove("on","fim","final");}
+function fecharDescanso(){clearInterval(descTick);descTick=null;clearTimeout(descOcultar);descFim=0;document.getElementById("descanso").classList.remove("on","fim","final");soltarTela();}
 document.getElementById("descanso").onclick=fecharDescanso;
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&descTick)atualizarDescanso();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&descTick){atualizarDescanso();prenderTela();}});
 function bindEx(){
   document.querySelectorAll(".toggle-sets").forEach(b=>b.onclick=e=>{const ex=e.target.closest(".ex");ex.classList.toggle("open");e.target.textContent=ex.classList.contains("open")?"Ocultar séries":"Registrar séries";});
   document.querySelectorAll(".ex-hd").forEach(h=>h.onclick=()=>h.closest(".ex").classList.toggle("open"));
