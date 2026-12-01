@@ -453,6 +453,14 @@ details pre{background:var(--bg);border:1px solid var(--border);border-radius:10
       <button class="btn" id="editProgBtn" style="margin-top:12px">✎ Editar exercícios</button>
     </div>
     <div class="card">
+      <h2 style="font-size:16px">Cronômetro de descanso</h2>
+      <p class="small muted" style="margin-top:4px">Conta entre as séries (não na última). <b>Automático</b> usa o descanso indicado em cada exercício (⏱); <b>Tempo fixo</b> usa o mesmo tempo para todos.</p>
+      <label class="f">Modo</label>
+      <select class="fld" id="descModo" style="text-align:left"><option value="auto">Automático (por exercício)</option><option value="fixo">Tempo fixo</option></select>
+      <div id="descFixoBox"><label class="f">Tempo fixo (segundos)</label>
+      <input class="fld" id="descFixoSeg" type="number" inputmode="numeric" min="10" step="5" placeholder="60"></div>
+    </div>
+    <div class="card">
       <h2 style="font-size:16px">Coach com IA (opcional, grátis)</h2>
       <p class="small muted" style="margin-top:4px">Sem chave, o Coach funciona por regras. Com a chave gratuita do Google Gemini ele conversa lendo seu histórico <b>e lê os prints do sono</b> pra preencher o diário.</p>
       <label class="f">Chave da API Gemini</label>
@@ -1805,11 +1813,30 @@ function bindObs(){
   });
 }
 /* ---------- cronômetro de descanso ----------
-   Ao registrar uma série (reps preenchidas e campo fechado, ou RIR tocado)
-   conta 1 min só como referência e PARA sozinho — não precisa cancelar.
-   Usa o relógio real, então segue certo mesmo com a tela bloqueada. */
+   Dispara quando a série está completa: ao tocar o RIR (com reps preenchidas),
+   ou ao fechar o campo de reps se o RIR já estava marcado. Assim ele não abre
+   por cima dos botões de RIR enquanto você ainda está registrando.
+   Só entre séries: na última série do exercício não conta.
+   Tempo: o descanso indicado no exercício (⏱, usa o início da faixa — "60–90 s" = 60 s)
+   ou um tempo fixo, conforme Ajustes → Cronômetro de descanso.
+   PARA sozinho — não precisa cancelar. Usa o relógio real, então segue certo
+   mesmo com a tela bloqueada. */
 const DESCANSO_SEG=60;
-let descFim=0,descTick=null,descSetKey=null,descOcultar=null,descAudio=null,descWake=null;
+/* "2,5–3 min" → 150 · "60–90 s" → 60 · "90 s" → 90 · "2 min" → 120 */
+function segDoTexto(t){
+  const m=String(t||"").match(/(\d+(?:[.,]\d+)?)\s*(?:[–-]\s*\d+(?:[.,]\d+)?)?\s*(min|s)/i);
+  if(!m)return null;const v=parseFloat(m[1].replace(",","."));
+  return v>0?Math.round(m[2].toLowerCase()==="min"?v*60:v):null;
+}
+function descansoDoEx(ex){
+  const cfg=S.settings||{};
+  if(cfg.descModo==="fixo"&&+cfg.descFixoSeg>0)return{seg:+cfg.descFixoSeg,txt:"tempo fixo"};
+  if(ex&&ex.desc){const v=segDoTexto(ex.desc);if(v)return{seg:v,txt:"indicado "+ex.desc};}
+  const m=ex&&String((ex.alerta||"")+" "+(ex.nota||"")).match(/descanso[^0-9]{0,20}(\d+(?:[.,]\d+)?\s*(?:[–-]\s*\d+)?\s*(?:min|s))/i);
+  if(m){const v=segDoTexto(m[1]);if(v)return{seg:v,txt:"indicado "+m[1]};}
+  return{seg:DESCANSO_SEG,txt:""};
+}
+let descDur=DESCANSO_SEG*1000,descFim=0,descTick=null,descSetKey=null,descOcultar=null,descAudio=null,descWake=null;
 /* Mantém a tela acesa enquanto o cronômetro está na tela (Wake Lock).
    Se o aparelho não suportar, o cronômetro funciona igual — só a tela pode apagar. */
 async function prenderTela(){
@@ -1819,15 +1846,20 @@ async function prenderTela(){
   }catch(e){descWake=null;}
 }
 function soltarTela(){try{if(descWake)descWake.release();}catch(e){}descWake=null;}
-function iniciarDescanso(setKey){
+function iniciarDescanso(setKey,ei,si){
+  const d=S.draft&&S.draft.ex[ei];
+  if(d&&si>=d.sets.length-1)return;              // última série: sem cronômetro
+  const ex=PROGRAMA[curLetra]&&PROGRAMA[curLetra].exercicios[ei];
+  const cfg=descansoDoEx(ex);
   // mesma série mexida de novo enquanto conta (ex.: reps e depois RIR) não reinicia
   if(setKey&&setKey===descSetKey&&Date.now()<descFim)return;
   descSetKey=setKey;
   try{descAudio=descAudio||new (window.AudioContext||window.webkitAudioContext)();if(descAudio.state==="suspended")descAudio.resume();}catch(e){}
-  descFim=Date.now()+DESCANSO_SEG*1000;
+  descDur=cfg.seg*1000;descFim=Date.now()+descDur;
   clearInterval(descTick);clearTimeout(descOcultar);
   const el=document.getElementById("descanso");el.classList.remove("fim","final");el.classList.add("on");
   el.querySelector(".dl").textContent="DESCANSO";
+  el.querySelector(".dx").textContent=(cfg.txt?cfg.txt+" · ":"")+"toque para fechar";
   atualizarDescanso();descTick=setInterval(atualizarDescanso,250);
   prenderTela();
 }
@@ -1835,7 +1867,7 @@ function atualizarDescanso(){
   const el=document.getElementById("descanso");
   const rest=Math.max(0,descFim-Date.now()),seg=Math.ceil(rest/1000);
   el.querySelector(".dt").textContent=`${Math.floor(seg/60)}:${String(seg%60).padStart(2,"0")}`;
-  el.querySelector(".anel").setAttribute("stroke-dashoffset",String(100-rest/(DESCANSO_SEG*1000)*100));
+  el.querySelector(".anel").setAttribute("stroke-dashoffset",String(100-rest/descDur*100));
   el.classList.toggle("final",rest>0&&seg<=10);   // últimos 10 s pulsam
   if(rest>0)return;
   clearInterval(descTick);descTick=null;
@@ -1853,8 +1885,8 @@ function bindEx(){
   document.querySelectorAll(".set-row").forEach(row=>{const ei=+row.dataset.ex,si=+row.dataset.set;
     row.querySelector(".s-load").oninput=e=>{S.draft.ex[ei].sets[si].load=e.target.value;save();};
     row.querySelector(".s-reps").oninput=e=>{S.draft.ex[ei].sets[si].reps=e.target.value;save();};
-    row.querySelector(".s-reps").onchange=e=>{if(Number(e.target.value)>0)iniciarDescanso(curLetra+"|"+ei+"|"+si);};
-    row.querySelectorAll(".s-rir").forEach(btn=>btn.onclick=()=>{S.draft.ex[ei].sets[si].rir=btn.dataset.v;row.querySelectorAll(".s-rir").forEach(x=>x.classList.remove("on"));btn.classList.add("on");save();if(Number(S.draft.ex[ei].sets[si].reps)>0)iniciarDescanso(curLetra+"|"+ei+"|"+si);});});
+    row.querySelector(".s-reps").onchange=e=>{if(Number(e.target.value)>0&&S.draft.ex[ei].sets[si].rir!=null&&S.draft.ex[ei].sets[si].rir!=="")iniciarDescanso(curLetra+"|"+ei+"|"+si,ei,si);};
+    row.querySelectorAll(".s-rir").forEach(btn=>btn.onclick=()=>{S.draft.ex[ei].sets[si].rir=btn.dataset.v;row.querySelectorAll(".s-rir").forEach(x=>x.classList.remove("on"));btn.classList.add("on");save();if(Number(S.draft.ex[ei].sets[si].reps)>0)iniciarDescanso(curLetra+"|"+ei+"|"+si,ei,si);});});
 }
 document.getElementById("clearSession").onclick=()=>{if(confirm("Limpar o registro deste treino?")){S.draft=null;save();renderToday();toast("Limpo");}};
 document.getElementById("finishSession").onclick=()=>{fecharDescanso();ensureDraft();const w=PROGRAMA[curLetra];const sess={data:todayISO(),letra:curLetra,nome:w.nome,finished:true,ex:planoAtivo()?finalizarEx(JSON.parse(JSON.stringify(S.draft.ex)),w):JSON.parse(JSON.stringify(S.draft.ex))};if(planoAtivo()){sess.plano=PLANO_ID;if(S.draft.geral&&S.draft.geral.feito&&w.geral)sess.aquecimentoGeral={equip:w.geral.equip,min:w.geral.min};}if(!sess.ex.some(e=>e.sets.some(t=>t.reps))){toast("Registre ao menos uma série");return;}S.sessions.push(sess);S.draft=null;save();addChat("bot",sessionSummary(sess));toast("Treino salvo ✔");initToday();switchView("coach");};
@@ -2459,7 +2491,7 @@ document.getElementById("progResetDefault").onclick=()=>{if(confirm("Restaurar o
     else if(confirm("Aplicar o plano Push/Pull/Legs A–F? O programa atual fica guardado e pode ser restaurado. O histórico não é alterado.")){aplicarPlanoFB3(S,true);location.reload();}};})();
 
 /* ================= NAV / UTIL ================= */
-function switchView(v){document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));document.getElementById("view-"+v).classList.add("active");document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===v));document.getElementById("chatDock").style.display=v==="coach"?"block":"none";document.body.style.paddingBottom=v==="coach"?"150px":"88px";window.scrollTo(0,0);if(v==="prog")renderProgress();if(v==="coach")chatScroll();if(v==="hoje"){renderWater();}if(v==="diario"){renderDiaryHist();renderMeds();renderExames();}if(v==="ajustes"){renderUsoArmz();renderPerfil();}if(v==="nutri")renderNutri();if(v==="coach"){renderChat();renderSuggest();}}
+function switchView(v){document.querySelectorAll(".view").forEach(x=>x.classList.remove("active"));document.getElementById("view-"+v).classList.add("active");document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===v));document.getElementById("chatDock").style.display=v==="coach"?"block":"none";document.body.style.paddingBottom=v==="coach"?"150px":"88px";window.scrollTo(0,0);if(v==="prog")renderProgress();if(v==="coach")chatScroll();if(v==="hoje"){renderWater();}if(v==="diario"){renderDiaryHist();renderMeds();renderExames();}if(v==="ajustes"){renderUsoArmz();renderPerfil();renderDescCfg();}if(v==="nutri")renderNutri();if(v==="coach"){renderChat();renderSuggest();}}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>switchView(b.dataset.view));
 function toast(t){const el=document.getElementById("toast");el.textContent=t;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),1900);}
 function applyTheme(){document.documentElement.setAttribute("data-theme",S.settings.theme);const m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute("content",S.settings.theme==="light"?"#F3F5F8":"#0E1217");}
@@ -2507,6 +2539,12 @@ document.getElementById("exPainelBtn").onclick=painelConsulta;
 document.getElementById("medAddBtn").onclick=novoMed;
 document.getElementById("medHistBtn").onclick=medHistorico;
 document.getElementById("dData").addEventListener("change",()=>renderMeds());
+function renderDescCfg(){const m=document.getElementById("descModo"),f=document.getElementById("descFixoSeg");
+  m.value=S.settings.descModo==="fixo"?"fixo":"auto";f.value=S.settings.descFixoSeg||60;
+  document.getElementById("descFixoBox").style.display=m.value==="fixo"?"":"none";}
+document.getElementById("descModo").onchange=e=>{S.settings.descModo=e.target.value;if(!(+S.settings.descFixoSeg>0))S.settings.descFixoSeg=60;save();renderDescCfg();toast(e.target.value==="fixo"?"Descanso fixo em "+S.settings.descFixoSeg+" s":"Descanso automático por exercício");};
+document.getElementById("descFixoSeg").onchange=e=>{const v=Math.round(+e.target.value);if(v>=5&&v<=900){S.settings.descFixoSeg=v;save();toast("Descanso fixo: "+v+" s");}renderDescCfg();};
+renderDescCfg();
 document.getElementById("saveKey").onclick=()=>{S.settings.geminiKey=document.getElementById("geminiKey").value.trim();save();toast(S.settings.geminiKey?"Coach IA ativado ✔":"Chave removida — coach por regras");};
 document.getElementById("deployHelp").textContent=`GITHUB PAGES (grátis):
 1. Crie um repositório e suba a pasta HyperFit.
