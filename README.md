@@ -5,7 +5,7 @@ Funciona 100% offline no navegador; dados ficam no aparelho (localStorage) com b
 
 ## Recursos
 - **Hoje** — treino do ciclo com cargas de referência, gate de sono e registro rápido de séries.
-- **Coach** — leitura do dia, treino de hoje e resumo pós-treino (por regras; opcionalmente com IA Gemini, inclusive lendo prints do sono).
+- **Coach** — leitura do dia, treino de hoje e resumo pós-treino (por regras; opcionalmente com IA Gemini, inclusive lendo prints do sono). Botão 🎤 para gravar áudio: dite o treino (A, B, C…) e o coach monta o programa, ou faça uma pergunta falando.
 - **Progresso** — indicadores clicáveis com histórico e período ajustável (dia/semana/mês/ano).
 - **Diário** — sono (pontuação, recuperação, ciclos, profundo, REM), peso, humor/energia/ansiedade.
 - **Nutri** — metas de macros e cálculo por gramas (base de alimentos embutida).
