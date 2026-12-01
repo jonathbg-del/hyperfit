@@ -2143,7 +2143,8 @@ async function geminiCall(body,onStatus){
         if(onStatus&&(tent>0||mi>0))onStatus(`${m.replace("gemini-","")} · tentativa ${tent+1}/3…`);
         const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
         const j=await res.json().catch(()=>({}));
-        const txt=j.candidates?.[0]?.content?.parts?.[0]?.text;
+        const cand=j.candidates?.[0];
+        const txt=(cand?.content?.parts||[]).filter(p=>p&&typeof p.text==="string"&&!p.thought).map(p=>p.text).join("");
         if(txt){if(S.settings.geminiModel!==m){S.settings.geminiModel=m;save(true);}return{texto:txt,modelo:m,status:200};}
         ultimoErro=j.error?.message||("HTTP "+res.status);ultimoStatus=res.status;
         if(RETRY_STATUS.includes(res.status)){
@@ -2247,6 +2248,93 @@ function deltaPeso(iso,peso){
   if(!dl)return ` · igual a ${fmtDate(ant.data)}`;
   return ` · ${dl>0?"▲ +":"▼ "}${Math.abs(dl)} kg desde ${fmtDate(ant.data)}`;
 }
+/* Extrai JSON da resposta da IA mesmo quando vem com ```cercas```, texto em volta
+   ou cortada no meio (resposta longa que bateu no limite de tokens): nesse caso
+   fecha as aspas/colchetes abertos e aproveita tudo o que veio completo. */
+function parseJsonIA(txt){
+  if(!txt)return null;
+  let t=String(txt).replace(/```(?:json)?/gi,"").trim();
+  const i=t.indexOf("{");if(i<0)return null;
+  t=t.slice(i);
+  try{return JSON.parse(t);}catch(e){}
+  const f=t.lastIndexOf("}");
+  if(f>0){try{return JSON.parse(t.slice(0,f+1));}catch(e){}}
+  // reparo de JSON truncado
+  for(let corte=t.length;corte>0;){
+    const s=t.slice(0,corte);
+    const pilha=[];let str=false,escp=false;
+    for(const ch of s){
+      if(str){if(escp)escp=false;else if(ch==="\\")escp=true;else if(ch==='"')str=false;continue;}
+      if(ch==='"')str=true;else if(ch==="{"||ch==="[")pilha.push(ch);else if(ch==="}"||ch==="]")pilha.pop();
+    }
+    let cand=s;if(str)cand+='"';
+    cand=cand.replace(/[,:\s]+$/,"");
+    cand+=pilha.reverse().map(c=>c==="{"?"}":"]").join("");
+    try{const o=JSON.parse(cand);if(o&&typeof o==="object"){o._truncado=true;return o;}}catch(e){}
+    // recua até a vírgula anterior (descarta o item incompleto) e tenta de novo
+    const v=s.lastIndexOf(",",corte-1);if(v<=0)break;corte=v;
+  }
+  return null;
+}
+/* ---------- refeições lidas por print/foto ---------- */
+const PROMPT_ALIMENTACAO=`SE FOR "alimentacao" (diário alimentar, lista de refeições, print de app de dieta, anotação do que comeu, rótulo/tabela nutricional ou foto de prato), use este formato:
+{"tipo":"alimentacao","dataRefeicoes":"AAAA-MM-DD","refeicoes":[{"nome":"Café da manhã","hora":"HH:MM","descricao":"Pão caseiro 109 g, frango desfiado 200 g","kcal":793,"prot":74.5,"carbo":87,"gord":15.3,"estimado":false}]}
+Regras para alimentação:
+ - Um item em "refeicoes" para CADA refeição (café da manhã, almoço, lanche, jantar...). Em foto de prato ou rótulo, um item só.
+ - Use EXATAMENTE os valores de kcal, proteína (P), carboidrato (C) e gordura (G) escritos na imagem. Só estime quando não estiverem escritos — nesse caso "estimado":true.
+ - NÃO inclua linhas de "total do dia", subtotais ou metas como refeição.
+ - "hora" só se estiver escrita; senão null. "dataRefeicoes" só se houver data visível; senão null.
+ - Números com ponto decimal (74,5 → 74.5), sem unidades.`;
+function isoValido(v){
+  if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return null;
+  const d=new Date(v+"T12:00");if(isNaN(d))return null;
+  return v<=todayISO()?v:null;            // data no futuro = leitura errada → usa hoje
+}
+function numMacro(v){const n=parseFloat(String(v??"").replace(",","."));return isFinite(n)&&n>=0?Math.round(n*10)/10:0;}
+/* Salva cada refeição do print em S.meals (mesma estrutura do lançamento manual).
+   Mandar o mesmo print de novo não duplica. */
+function registrarRefeicoesDoPrint(data){
+  const lista=(Array.isArray(data.refeicoes)?data.refeicoes:Array.isArray(data.itens)?data.itens:[])
+    .filter(r=>r&&typeof r==="object")
+    .filter(r=>!/total|meta|resumo/i.test(String(r.nome||"")));
+  const iso=isoValido(data.dataRefeicoes||data.data)||todayISO();
+  const novas=[],repetidas=[];
+  lista.forEach(r=>{
+    const titulo=String(r.nome||"Refeição").trim();
+    const nomeBonito=titulo.charAt(0).toUpperCase()+titulo.slice(1).toLowerCase();
+    const hora=(typeof r.hora==="string"&&/^\d{1,2}[:h]\d{2}$/.test(r.hora.trim()))?r.hora.trim().replace("h",":"):"";
+    const desc=String(r.descricao||"").trim();
+    const nome=(nomeBonito+(hora?` (${hora})`:"")+(desc?` — ${desc}`:"")).slice(0,160);
+    const m={data:iso,nome,kcal:numMacro(r.kcal),prot:numMacro(r.prot),carbo:numMacro(r.carbo),gord:numMacro(r.gord),origem:"print"};
+    if(r.estimado===true)m.estimado=true;
+    if(!m.kcal&&!m.prot&&!m.carbo&&!m.gord)return;
+    const ja=S.meals.some(x=>x.data===m.data&&String(x.nome).toLowerCase()===m.nome.toLowerCase()&&Math.round(+x.kcal||0)===Math.round(m.kcal));
+    (ja?repetidas:novas).push(m);
+  });
+  if(!novas.length&&!repetidas.length){
+    addChat("bot","Reconheci que é sobre alimentação, mas não consegui extrair as refeições com calorias e macros. Tente um print mais nítido ou lance pela aba **Nutri**.");
+    return;
+  }
+  novas.forEach(m=>S.meals.push(m));
+  save();renderNutri();renderProgress();
+  const r1=x=>Math.round(x*10)/10;
+  const tot=novas.reduce((a,m)=>({kcal:a.kcal+m.kcal,prot:a.prot+m.prot,carbo:a.carbo+m.carbo,gord:a.gord+m.gord}),{kcal:0,prot:0,carbo:0,gord:0});
+  const linhas=novas.map(m=>`• ${m.nome.split(" — ")[0]} — ${Math.round(m.kcal)} kcal · P ${r1(m.prot)} · C ${r1(m.carbo)} · G ${r1(m.gord)}${m.estimado?" _(estimado)_":""}`).join("\n");
+  let txt;
+  if(!novas.length){
+    txt=`Essas refeições${iso!==todayISO()?` de ${fmtDate(iso)}`:""} **já estavam registradas** — não dupliquei nada.`;
+  }else{
+    txt=`**${novas.length} refeiç${novas.length>1?"ões registradas":"ão registrada"} ✔**${iso!==todayISO()?` (dia ${fmtDate(iso)})`:""}\n${linhas}\n\n**Total lançado:** ${Math.round(tot.kcal)} kcal · P ${r1(tot.prot)} g · C ${r1(tot.carbo)} g · G ${r1(tot.gord)} g`;
+    if(repetidas.length)txt+=`\n\n${repetidas.length} refeiç${repetidas.length>1?"ões já estavam":"ão já estava"} registrada${repetidas.length>1?"s":""} e não foi duplicada.`;
+    const dia=S.meals.filter(m=>m.data===iso).reduce((a,m)=>({kcal:a.kcal+(+m.kcal||0),prot:a.prot+(+m.prot||0)}),{kcal:0,prot:0});
+    const mt=META();
+    txt+=`\n\n**No dia:** ${Math.round(dia.kcal)} / ${mt.kcal} kcal · proteína ${Math.round(dia.prot)} / ${mt.prot} g.`;
+    if(iso!==todayISO())txt+=` Como é de outro dia, fica no histórico (exportação) e não aparece no painel de hoje da aba Nutri.`;
+    if(novas.some(m=>m.estimado))txt+=`\n\nOs valores marcados como estimados foram calculados pela IA — confira na aba **Nutri**.`;
+  }
+  addChat("bot",txt);
+  toast(novas.length?"Refeições registradas ✔":"Nada novo para registrar");
+}
 async function handleImages(imgs){
   if(!imgs.length)return;
   const n=imgs.length;
@@ -2254,21 +2342,32 @@ async function handleImages(imgs){
   if(!S.settings.geminiKey){addChat("bot","Para eu **ler os prints automaticamente** preciso do Gemini ativo (grátis, em Ajustes). Sem ele, me diga os números: pontuação do sono, recuperação física %, ciclos, profundo e REM (min), ou o peso da balança — eu registro no diário.");return;}
   const log=document.getElementById("chatLog");const tmp=document.createElement("div");tmp.className="msg bot";tmp.textContent=n===1?"Lendo o print…":`Lendo os ${n} prints…`;log.appendChild(tmp);chatScroll();
   const setStatus=t=>{tmp.textContent=(n===1?"Lendo o print… ":`Lendo os ${n} prints… `)+t;chatNoFim();};
-  const prompt=`As imagens a seguir são ${n===1?"um print":`${n} prints`} de aplicativos de saúde. Podem ser:
-(a) telas de SONO (Samsung Health): pontuação, fatores, fases do sono;
-(b) telas de BALANÇA / composição corporal (peso, IMC, % de gordura, massa muscular);
-(c) uma mistura das duas.
-Combine os dados de TODAS as imagens num único resultado. Se um campo aparecer em mais de uma imagem, use o valor mais específico. Se houver data visível no print, devolva em "dataColeta" no formato AAAA-MM-DD.
-Responda APENAS um JSON válido, sem texto extra e sem markdown, com estas chaves (use null quando o campo não aparecer em nenhuma imagem):
-{"sonoPont":num,"recFisica":num,"recMental":num,"descanso":num,"ciclos":num,"profundoMin":num,"remMin":num,"acordadoMin":num,"leveMin":num,"spo2":num,"dormiuInicio":"HH:MM","dormiuFim":"HH:MM","tempoRealMin":num,"pesoKg":num,"imc":num,"gorduraPct":num,"massaMuscularPct":num,"gorduraKg":num,"dataColeta":"AAAA-MM-DD"}
-Converta horas:min em minutos (ex.: 1h12 = 72). Use ponto como separador decimal.`;
+  const prompt=`Você recebe ${n===1?"uma imagem":`${n} imagens`} de aplicativos de saúde e alimentação.
+
+PRIMEIRO classifique o conteúdo em "tipo":
+ • "saude" — telas de SONO (Samsung Health: pontuação, fatores, fases) e/ou BALANÇA / composição corporal;
+ • "alimentacao" — refeições/alimentação: diário alimentar, lista do que comeu com calorias e macros, app de dieta, rótulo nutricional ou foto de prato;
+ • "outro" — qualquer outra coisa.
+
+Responda APENAS um JSON válido, sem texto extra e sem markdown.
+
+SE FOR "saude": combine os dados de TODAS as imagens num único resultado (se um campo aparecer em mais de uma, use o mais específico). Use null quando o campo não aparecer:
+{"tipo":"saude","sonoPont":num,"recFisica":num,"recMental":num,"descanso":num,"ciclos":num,"profundoMin":num,"remMin":num,"acordadoMin":num,"leveMin":num,"spo2":num,"dormiuInicio":"HH:MM","dormiuFim":"HH:MM","tempoRealMin":num,"pesoKg":num,"imc":num,"gorduraPct":num,"massaMuscularPct":num,"gorduraKg":num,"dataColeta":"AAAA-MM-DD"}
+Converta horas:min em minutos (ex.: 1h12 = 72). Use ponto como separador decimal.
+
+${PROMPT_ALIMENTACAO}
+
+SE FOR "outro": {"tipo":"outro","motivo":"descreva em uma frase o que a imagem mostra"}`;
   try{
     const small=await Promise.all(imgs.map(im=>shrinkImage(im.dataUrl,im.mime)));
     const parts=[{text:prompt},...small.map(im=>({inline_data:{mime_type:im.mime,data:im.dataUrl.split(",")[1]}}))];
-    const g=await geminiCall({contents:[{role:"user",parts}]},setStatus);
-    const mt=(g.texto||"").match(/\{[\s\S]*\}/);tmp.remove();
-    if(!mt){addChat("bot","Não consegui ler "+(n===1?"o print":"os prints")+".\n\n"+(g.texto?"A IA respondeu mas sem dados reconhecíveis. Confira se são as telas de sono do Samsung Health.":gemErroMsg(g)));return;}
-    const data=JSON.parse(mt[0]);
+    const g=await geminiCall({contents:[{role:"user",parts}],
+      generationConfig:{responseMimeType:"application/json",temperature:0.1,maxOutputTokens:16384}},setStatus);
+    const data=parseJsonIA(g.texto);tmp.remove();
+    if(!data){addChat("bot","Não consegui ler "+(n===1?"a imagem":"as imagens")+".\n\n"+(g.texto?"A IA respondeu, mas não num formato que eu entenda. Tente de novo com um print mais nítido.":gemErroMsg(g)));return;}
+    const tipoLido=String(data.tipo||"").toLowerCase();
+    if(tipoLido==="alimentacao"||(!tipoLido&&Array.isArray(data.refeicoes))){ registrarRefeicoesDoPrint(data); return; }
+    if(tipoLido==="outro"){addChat("bot",`Não reconheci ${n===1?"essa imagem":"essas imagens"} como sono, balança ou alimentação.${data.motivo?` Parece ser: ${esc(data.motivo)}.`:""}`);return;}
     // usa a data do próprio print quando ela aparecer; senão, hoje
     const iso=(typeof data.dataColeta==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(data.dataColeta))?data.dataColeta:todayISO();
     const e={data:iso};
