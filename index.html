@@ -2112,7 +2112,7 @@ function miniatura(dataUrl,maxW=280,q=0.6){
     }catch(e){res(null);}
   });
 }
-function addChat(role,text,img){S.chat.push({role,text,img});podarImagensChat(4);save();renderChat();}
+function addChat(role,text,img){if(role==="user"&&S.desfazerPrograma)S.desfazerPrograma=null;S.chat.push({role,text,img});podarImagensChat(4);save();renderChat();}
 async function addChatImg(role,text,dataUrl){
   const mini=await miniatura(dataUrl);
   addChat(role,text,mini||undefined);
@@ -2158,7 +2158,7 @@ function ruleCoach(q){q=q.toLowerCase();const r=readiness(),next=nextLetter(),w=
   if(/treino de hoje|qual treino|lista|exerc/.test(q)){let t=`**Treino ${next} · ${w.nome}** — ${w.foco}${w.cardio?" · 🏃 cardio Zona 2 após":""}\n\n`;w.exercicios.forEach(ex=>{const rf=refFor(ex,next),v=verdict(ex,next);t+=`• **${ex.nome}** — ${ex.sets}×${ex.repMin}–${ex.repMax}${ex.tipo==='iso-tempo'?'s':''}, RIR ${ex.rir}${rf?` · ref ${rf}${ex.tipo==='iso-tempo'?'s':'kg'}`:''}${v.type==='up'?` → ${v.txt}`:''}${ex.alerta?` ⚠️ ${ex.alerta}`:''}\n`;});t+=`\nReporta as séries juntas (peso×reps) que eu registro, ou toca em cada exercício na aba **Hoje**.`;return t;}
   if(/progresso|evolu|como (estou|vou)/.test(q)){const fin=S.sessions.filter(s=>s.finished);let ready=0;CICLO.forEach(l=>PROGRAMA[l].exercicios.forEach(ex=>{if(verdict(ex,l).type==="up")ready++;}));const sonos=[...S.diary].filter(d=>d.sonoPont!=null).map(d=>d.sonoPont);return`**Panorama**\n• Sessões no app: ${fin.length}\n• Prontos p/ subir carga: **${ready}**\n• Sono recente: ${sonos.slice(-3).join(", ")} — ${sonos.slice(-3).some(x=>x<50)?"ainda instável, seu maior limitador agora":"melhorando"}.\n\nAbra a aba **Progresso** e toque em cada indicador pra ver a curva.`;}
   if(/subir|carga/.test(q)){let ups=[];CICLO.forEach(l=>PROGRAMA[l].exercicios.forEach(ex=>{const v=verdict(ex,l);if(v.type==="up")ups.push(`${l}: ${ex.nome} → ${v.txt}`);}));return ups.length?("**Prontos p/ subir carga:**\n• "+ups.join("\n• ")):"Ainda sem registros suficientes no app. Finalize um treino que eu calculo a dupla progressão.";}
-  return`Posso: **leitura do dia**, **treino de hoje** com cargas, **seu progresso** e **o que subir**. Anexe os prints do sono 📎 — pode mandar os dois de uma vez (precisa do Gemini ativo). Para conversa completa lendo todo o histórico, ative o Gemini grátis em Ajustes.`;}
+  return`Posso: **leitura do dia**, **treino de hoje** com cargas, **seu progresso** e **o que subir**. Anexe os prints do sono 📎 — pode mandar os dois de uma vez (precisa do Gemini ativo).\n\n**Monte sua ficha aqui mesmo:** mande um treino de cada vez — foto 📎, áudio 🎤 ou digitando (\"Treino A: supino 4x8-12…\") — e eu pergunto se é para adicionar ou substituir. Esqueceu algo? Diga \"faltou rosca direta 3x12 no A\". Para conversa completa lendo todo o histórico, ative o Gemini grátis em Ajustes.`;}
 /* Modelos tentados em ordem — o Google muda cotas do plano gratuito com o tempo.
    O que funcionar é memorizado em S.settings.geminiModel para as próximas chamadas. */
 const GEMINI_MODELS=["gemini-flash-latest","gemini-2.5-flash","gemini-flash-lite-latest","gemini-2.0-flash","gemini-2.0-flash-lite"];
@@ -2241,7 +2241,23 @@ POSIÇÃO: próximo = ${next} ${w.nome}. Hoje: ${r.title} — ${r.msg}.
 PROGRAMA/CARGAS:\n${prog}\nANOTAÇÕES DO USUÁRIO DURANTE OS TREINOS (dor, troca de carga, aparelho ocupado etc. — leve em conta e comente o que for relevante; dor articular recorrente = reduzir carga/trocar exercício e, se persistir, procurar avaliação):\n${notasCtx}\nMEDICAÇÃO EM CURSO:\n${medsCtx}\nEXAMES (último resultado):\n${examesCtx}\nSe algum marcador estiver fora da faixa, aponte e diga para levar à médica — nunca sugira dose de medicamento nem ajuste de ciclo.\nPERFIL: ${(()=>{const pf=PERFIL(),i=idadeAnos(pf.nascimento);return `${i?i+"a":"idade nao informada"}, ${pf.alturaCm?pf.alturaCm+"cm":"altura nao informada"}, ${pf.sexo==="F"?"feminino":"masculino"}, objetivo ${pf.objetivo}, ${treinosPorSemana()} treinos/semana`;})()}\nMETAS: ${META().kcal} kcal, P ${META().prot}g, C ${META().carbo}g, G ${META().gord}g\nMETA DE AGUA: ${AGUA_META()} ml/dia\nDIÁRIO RECENTE:\n${diary}`;}
 document.getElementById("chatSend").onclick=sendChat;
 document.getElementById("chatText").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}});
-async function sendChat(){const el=document.getElementById("chatText");const q=el.value.trim();if(!q)return;el.value="";addChat("user",q);const log=document.getElementById("chatLog");const tmp=document.createElement("div");tmp.className="msg bot";tmp.textContent="…";log.appendChild(tmp);chatScroll();const ans=await coachReply(q);tmp.remove();addChat("bot",ans);}
+async function sendChat(){const el=document.getElementById("chatText");const q=el.value.trim();if(!q)return;el.value="";
+  const snap=S.desfazerPrograma&&RX_DESFAZER.test(semAcento(q))?S.desfazerPrograma:null;
+  const esc0=S.esclarecendo||null;
+  addChat("user",q);
+  if(snap){S.desfazerPrograma=snap;desfazerUltimaMudanca();return;}
+  const log=document.getElementById("chatLog");const tmp=document.createElement("div");tmp.className="msg bot";tmp.textContent="…";log.appendChild(tmp);chatScroll();
+  // montar/ajustar treino pelo chat: "Treino B: supino 4x10…", "esqueci a rosca no A"
+  if(esc0||pareceTreino(q)){
+    S.esclarecendo=null;
+    if(!iaAtiva()){tmp.remove();addChat("bot","Para eu **montar ou ajustar treinos pelo chat** preciso do assistente ativo. Enquanto isso, dá para editar em **Ajustes → Editar exercícios**.");return;}
+    tmp.textContent="Entendendo…";
+    const r=await interpretarTexto(q,esc0);
+    if(tratarTreinoIA(r.data,"texto",esc0?`${esc0.msg} → ${q}`:q)){tmp.remove();return;}
+    if(!r.g.texto){tmp.remove();addChat("bot",gemErroMsg(r.g));return;}
+    tmp.textContent="…";
+  }
+  const ans=await coachReply(q);tmp.remove();addChat("bot",ans);}
 // anexar print do sono
 document.getElementById("attachBtn").onclick=()=>document.getElementById("imgFile").click();
 document.getElementById("imgFile").onchange=async e=>{
@@ -2425,64 +2441,401 @@ function normalizarFicha(data){
   }).filter(Boolean);
   return dias;
 }
-/* Mostra o que foi entendido e espera confirmação — nunca sobrescreve calado. */
+/* ================= CONSTRUÇÃO DA FICHA PELO COACH =================
+   O usuário pode montar a ficha em partes (manda o A hoje, o B depois…), por
+   foto, áudio ou texto. A cada treino novo o coach pergunta o que fazer:
+   adicionar como próximo treino, substituir um treino que já existe ou começar
+   o programa do zero. Também entende ajustes ("esqueci a rosca no A", "troca o
+   supino do B por inclinado", "tira o crucifixo") — no programa salvo ou na
+   ficha que ainda não foi confirmada. Toda mudança no programa pode ser desfeita. */
+function iaAtiva(){return !!(S.settings.geminiKey||(typeof proxyAtivo==="function"&&proxyAtivo()));}
+function semAcento(s){return String(s??"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();}
+const NUM_LETRA={"1":"A","2":"B","3":"C","4":"D","5":"E","6":"F",um:"A",dois:"B",tres:"C",quatro:"D",cinco:"E",seis:"F"};
+function letraDoNome(nome){
+  const m=semAcento(nome).match(/\b(?:treino|ficha|dia|workout)\s*([a-f]|[1-6]|um|dois|tres|quatro|cinco|seis)\b/);
+  if(!m)return null;return NUM_LETRA[m[1]]||m[1].toUpperCase();
+}
+function letraValida(v){const s=String(v??"").trim().toUpperCase();return LETRAS_CICLO.includes(s)?s:(NUM_LETRA[s.toLowerCase()]||null);}
+function clonar(o){return JSON.parse(JSON.stringify(o));}
+function fmtEx(e){return `${e.nome} — ${e.sets}× ${e.repMin}${e.repMax!==e.repMin?"-"+e.repMax:""}${e.ref?` · ${e.ref}kg`:""}`;}
+function listaEx(d){return d.exercicios.map((e,i)=>`  ${i+1}. ${fmtEx(e)}`).join("\n");}
+function normalizarUmEx(raw){const d=normalizarFicha({dias:[{nome:"x",exercicios:[raw]}]});return d.length?d[0].exercicios[0]:null;}
+function ordenarPrograma(p){const o={};LETRAS_CICLO.forEach(l=>{if(p[l])o[l]={...p[l],letra:l};});Object.keys(p).forEach(k=>{if(!o[k])o[k]=p[k];});return o;}
+function limparDia(d){const r=clonar(d);delete r.letraAlvo;return r;}
+/* Ficha recebida e ainda não salva (aceita o formato antigo, que era um array). */
+function fichaPend(){
+  const p=S.fichaPendente;if(!p)return null;
+  if(Array.isArray(p))return p.length?{dias:p,origem:""}:null;
+  return Array.isArray(p.dias)&&p.dias.length?p:null;
+}
+function nomeTreino(l){const d=S.program&&S.program[l];return d?`${l} · ${d.nome}`:l;}
+
+/* Mostra o que foi entendido e pergunta onde salvar — nunca sobrescreve calado. */
 function proporFicha(data,origem){
-  const audio=origem==="audio";
-  let dias=normalizarFicha(data);
+  origem=origem||"foto";
+  const audio=origem==="audio",texto=origem==="texto";
+  let dias=diasDaFicha(data).map(b=>{
+    const n=normalizarFicha({dias:[b]})[0];if(!n)return null;
+    n.letraAlvo=letraValida(b.letra)||letraDoNome(b.nome);
+    return n;
+  }).filter(Boolean);
   if(!dias.length){
-    addChat("bot",audio?"Entendi que você ditou um treino, mas não consegui separar os exercícios. Grave de novo falando devagar: o nome do treino (\"Treino A\"), depois cada exercício com séries e repetições — ou cadastre pelo editor em Ajustes.":"Reconheci que é uma ficha de treino, mas não consegui extrair os exercícios. Tente uma foto mais nítida, com a ficha reta e bem iluminada — ou cadastre pelo editor em Ajustes.");
+    addChat("bot",audio?"Entendi que você ditou um treino, mas não consegui separar os exercícios. Grave de novo falando devagar: o nome do treino (\"Treino A\"), depois cada exercício com séries e repetições — ou cadastre pelo editor em Ajustes."
+      :texto?"Entendi que você mandou um treino, mas não consegui separar os exercícios. Escreva um por linha, assim:\nTreino A\nSupino reto 4x8-12\nCrucifixo 3x12"
+      :"Reconheci que é uma ficha de treino, mas não consegui extrair os exercícios. Tente uma foto mais nítida, com a ficha reta e bem iluminada — ou cadastre pelo editor em Ajustes.");
     return;
   }
-  const sobra=dias.length>LETRAS_CICLO.length?dias.length-LETRAS_CICLO.length:0;
+  // Ainda havia ficha sem confirmar? Junta (mesma letra = substitui aquele treino).
+  const ant=fichaPend();let juntou=false;
+  if(ant){
+    const base=ant.dias.map(d=>({...d}));
+    dias.forEach(d=>{const i=d.letraAlvo?base.findIndex(x=>x.letraAlvo===d.letraAlvo):-1;if(i>=0)base[i]=d;else base.push(d);});
+    dias=base;juntou=true;
+  }
+  const sobra=Math.max(0,dias.length-LETRAS_CICLO.length);
   dias=dias.slice(0,LETRAS_CICLO.length);
+  S.fichaPendente={dias,origem};S.desfazerPrograma=null;S.esclarecendo=null;
   const totalEx=dias.reduce((a,d)=>a+d.exercicios.length,0);
   const comCarga=dias.reduce((a,d)=>a+d.exercicios.filter(e=>e.ref!=null).length,0);
-  const corpo=dias.map((d,i)=>`**${LETRAS_CICLO[i]} · ${d.nome}**${d.foco?` — ${d.foco}`:""}\n`+
-    d.exercicios.map(e=>`  • ${e.nome} — ${e.sets}× ${e.repMin}${e.repMax!==e.repMin?"-"+e.repMax:""}${e.ref?` · ${e.ref}kg`:""}`).join("\n")).join("\n\n");
-  addChat("bot",`**${audio?"Montei sua ficha pelo áudio":"Li sua ficha"}** — ${dias.length} treino${dias.length>1?"s":""}, ${totalEx} exercício${totalEx>1?"s":""}${comCarga?`, ${comCarga} com carga`:""}.\n\n${corpo}\n\nConfira se está certo. Se estiver, toque em **Usar esta ficha** abaixo — isso substitui o programa atual. Você pode editar tudo depois em Ajustes.${data._truncado?"\n\n⚠️ A leitura veio incompleta — se faltou algum exercício no fim, adicione em Ajustes → Editar exercícios ou "+(audio?"grave em partes (um treino por áudio)":"mande a foto em partes")+".":""}${sobra?`\n\n⚠️ A ficha tem mais de ${LETRAS_CICLO.length} treinos; usei os ${LETRAS_CICLO.length} primeiros.`:""}`);
-  S.fichaPendente=dias;save();renderChat();
+  const titulo=audio?"Montei pelo áudio":texto?"Montei pelo que você escreveu":"Li sua ficha";
+  addChat("bot",`**${titulo}** — ${dias.length} treino${dias.length>1?"s":""}, ${totalEx} exercício${totalEx>1?"s":""}${comCarga?`, ${comCarga} com carga`:""}${juntou?" (juntei com o que você mandou antes e ainda não salvou)":""}.\n\n${corpoPendente(dias)}\n\n${perguntaDestino(dias)}`+
+    `${data._truncado?"\n\n⚠️ A leitura veio incompleta — se faltou algum exercício no fim, me diga qual que eu incluo, ou "+(audio?"grave em partes (um treino por áudio)":"mande em partes")+".":""}`+
+    `${sobra?`\n\n⚠️ Vieram mais de ${LETRAS_CICLO.length} treinos; fiquei com os ${LETRAS_CICLO.length} primeiros.`:""}`);
 }
-/* Os botões são redesenhados a cada renderChat (antes eles sumiam ao trocar de
-   aba ou mandar outra mensagem, e a ficha nunca chegava a ser aplicada). */
+function corpoPendente(dias){
+  return dias.map(d=>`**${d.nome}**${d.foco?` — ${d.foco}`:""}\n`+d.exercicios.map(e=>`  • ${fmtEx(e)}`).join("\n")).join("\n\n");
+}
+/* Texto da pergunta "onde salvo?" — depende de como está o programa hoje. */
+function perguntaDestino(dias){
+  const ex=Object.keys(S.program||{}),k=dias.length;
+  const meu=!!S.settings.fichaPeloCoach;
+  const lista=ex.map(l=>`**${nomeTreino(l)}**`).join(", ");
+  const fim="\n\nSe faltou ou saiu errado algum exercício, é só me dizer (ex.: “faltou rosca direta 3x12”, “troca o supino por inclinado”) que eu corrijo antes de salvar.";
+  if(!meu)return `Hoje o app está com um programa pronto (${ex.join(", ")}). Quer **começar o seu programa** com ${k>1?"estes treinos":"este treino"} — e ir mandando os outros depois, um por vez — ou só **substituir** um treino do programa atual? Escolha abaixo 👇`+fim;
+  return `Seu programa hoje: ${lista}.\nÉ para **adicionar como próximo treino** ou **substituir** um treino que já existe? Escolha abaixo 👇`+fim;
+}
+/* Opções de destino da ficha pendente, com a mais provável marcada. */
+function opcoesFicha(p){
+  const prog=S.program||{},ex=Object.keys(prog),k=p.dias.length,meu=!!S.settings.fichaPeloCoach;
+  const livres=LETRAS_CICLO.filter(l=>!prog[l]);
+  const alvos=p.dias.map(d=>d.letraAlvo&&prog[d.letraAlvo]?d.letraAlvo:null);
+  const ops=[];
+  if(livres.length>=k)ops.push({id:"add",txt:`Adicionar como ${k>1?"treinos":"treino"} ${livres.slice(0,k).join(", ")}`});
+  if(k===1&&ex.length)ops.push({id:"trocar",txt:"Substituir o treino",sel:ex,def:alvos[0]||ex[ex.length-1]});
+  if(k>1&&alvos.some(Boolean)){
+    let li=0;const plano=p.dias.map((d,i)=>alvos[i]&&alvos.indexOf(alvos[i])===i?{t:"s",l:alvos[i]}:{t:"a",l:livres[li++]});
+    if(plano.every(x=>x.l)){
+      const s=plano.filter(x=>x.t==="s").map(x=>x.l),a=plano.filter(x=>x.t==="a").map(x=>x.l);
+      ops.push({id:"mesclar",txt:`Substituir ${s.join(", ")}${a.length?` e adicionar ${a.join(", ")}`:""}`});
+    }
+  }
+  ops.push({id:"todo",txt:meu?"Substituir o programa inteiro":`Começar meu programa com ${k>1?"estes treinos":"este treino"}`});
+  // recomendação
+  let rec="todo";
+  if(meu){
+    if(k===1&&alvos[0])rec="trocar";
+    else if(k>1&&alvos.some(Boolean)&&ops.some(o=>o.id==="mesclar"))rec="mesclar";
+    else if(ops.some(o=>o.id==="add"))rec="add";
+  }
+  ops.forEach(o=>o.rec=o.id===rec);
+  return ops.sort((a,b)=>(b.rec?1:0)-(a.rec?1:0));
+}
+/* Grava o programa novo guardando o estado anterior para o "Desfazer". */
+function gravarPrograma(novo,rotulo,mexidos){
+  S.desfazerPrograma={rotulo,program:clonar(S.program||{}),draft:S.draft?clonar(S.draft):null,
+    settings:{modeloTreino:S.settings.modeloTreino,planoAplicado:S.settings.planoAplicado,planoRev:S.settings.planoRev,
+      planoInicio:S.settings.planoInicio,planoRecusado:S.settings.planoRecusado,fichaPeloCoach:S.settings.fichaPeloCoach,
+      ultimoTreinoEditado:S.settings.ultimoTreinoEditado}};
+  if(!S.settings.fichaPeloCoach){
+    // saindo de um programa pronto: guarda uma cópia permanente também
+    S.programasAnteriores=Array.isArray(S.programasAnteriores)?S.programasAnteriores:[];
+    S.programasAnteriores.push({substituidoEm:isoLocal(),planoNovo:"ficha-coach",program:S.program,draft:S.draft||null,
+      planoAplicado:S.settings.planoAplicado||null,planoInicio:S.settings.planoInicio||null});
+  }
+  S.program=ordenarPrograma(novo);S.settings.modeloTreino=null;S.settings.fichaPeloCoach=true;
+  // sai do plano pré-definido, senão uma revisão futura dele sobrescreveria a ficha
+  delete S.settings.planoAplicado;delete S.settings.planoRev;delete S.settings.planoInicio;
+  if(typeof PLANO_ID!=="undefined")S.settings.planoRecusado=PLANO_ID;
+  if(mexidos&&mexidos.length)S.settings.ultimoTreinoEditado=mexidos[mexidos.length-1];
+  if(S.draft&&!S.program[S.draft.letra])S.draft=null;
+  atualizarProgramaNaTela();
+}
+function atualizarProgramaNaTela(){
+  save();
+  PROGRAMA=S.program;CICLO=Object.keys(S.program);
+  if(!PROGRAMA[curLetra])curLetra=CICLO[0];
+  try{initToday();}catch(e){}
+  if(typeof renderModeloTreino==="function")try{renderModeloTreino();}catch(e){}
+}
+function aplicarFichaPendente(id){
+  const p=fichaPend();if(!p)return;
+  const atual=S.program||{};let novo,mexidos=[];
+  if(id==="todo"){
+    if(S.settings.fichaPeloCoach&&Object.keys(atual).length>p.dias.length&&!confirm(`Substituir o programa inteiro? Os treinos ${Object.keys(atual).join(", ")} saem e ficam só os ${p.dias.length} novos. (Dá para desfazer logo em seguida.)`))return;
+    novo={};p.dias.forEach((d,i)=>{novo[LETRAS_CICLO[i]]=limparDia(d);mexidos.push(LETRAS_CICLO[i]);});
+  }else if(id==="add"){
+    novo=clonar(atual);const livres=LETRAS_CICLO.filter(l=>!novo[l]);
+    p.dias.forEach((d,i)=>{if(!livres[i])return;novo[livres[i]]=limparDia(d);mexidos.push(livres[i]);});
+  }else if(id==="trocar"){
+    const sel=document.getElementById("fichaAlvoSel");const l=sel?sel.value:null;
+    if(!l||!atual[l])return;
+    novo=clonar(atual);novo[l]=limparDia(p.dias[0]);mexidos.push(l);
+  }else if(id==="mesclar"){
+    novo=clonar(atual);const livres=LETRAS_CICLO.filter(l=>!atual[l]);let li=0;
+    p.dias.forEach(d=>{const l=(d.letraAlvo&&atual[d.letraAlvo]&&!mexidos.includes(d.letraAlvo))?d.letraAlvo:livres[li++];if(!l)return;novo[l]=limparDia(d);mexidos.push(l);});
+  }else return;
+  if(!mexidos.length)return;
+  const verbo=id==="todo"?"Programa novo criado":id==="add"?(mexidos.length>1?"Treinos adicionados":"Treino adicionado"):"Treino substituído";
+  gravarPrograma(novo,verbo.toLowerCase(),mexidos);
+  S.fichaPendente=null;
+  const prog=S.program,livres=LETRAS_CICLO.filter(l=>!prog[l]);
+  addChat("bot",`**${verbo} ✔** ${mexidos.map(l=>`**${nomeTreino(l)}**`).join(", ")}\n\nSeu programa agora:\n${Object.keys(prog).map(l=>`• **${nomeTreino(l)}** — ${prog[l].exercicios.length} exercícios`).join("\n")}\n\n`+
+    (livres.length?`Quando quiser, mande o próximo treino (foto 📎, áudio 🎤 ou digitando) que eu pergunto onde encaixar. `:"")+
+    `Para corrigir algo, é só falar: “acrescenta cadeira flexora 3x12 no ${mexidos[0]}”, “tira o crucifixo”, “muda o leg press para 4 séries”.`);
+  toast(verbo+" ✔");
+}
+function desfazerUltimaMudanca(){
+  const u=S.desfazerPrograma;if(!u)return;
+  S.program=u.program;S.draft=u.draft;
+  Object.keys(u.settings).forEach(k=>{if(u.settings[k]===undefined)delete S.settings[k];else S.settings[k]=u.settings[k];});
+  ["modeloTreino","planoAplicado","planoRev","planoInicio","planoRecusado","fichaPeloCoach","ultimoTreinoEditado"].forEach(k=>{if(!(k in u.settings))delete S.settings[k];});
+  S.desfazerPrograma=null;
+  atualizarProgramaNaTela();
+  addChat("bot",`Desfeito ✔ (${u.rotulo}). O programa voltou a ser: ${Object.keys(S.program).map(l=>`**${nomeTreino(l)}**`).join(", ")}.`);
+  toast("Desfeito");
+}
+/* Botões que ficam no fim do chat: destino da ficha pendente, ou "Desfazer". */
 function renderBotaoFicha(){
-  const fichaPendente=S.fichaPendente;
-  const dock=document.getElementById("chatLog");if(!dock||!Array.isArray(fichaPendente)||!fichaPendente.length)return;
+  const dock=document.getElementById("chatLog");if(!dock)return;
+  const p=fichaPend(),un=S.desfazerPrograma;
+  if(!p&&!un)return;
   const box=document.createElement("div");
   box.className="msg bot";box.style.background="transparent";box.style.padding="0";
-  box.innerHTML=`<div class="btn-row" style="margin-top:0">
-    <button class="btn" id="fichaOk">Usar esta ficha</button>
-    <button class="btn secondary" id="fichaNao">Descartar</button></div>`;
+  if(p){
+    const ops=opcoesFicha(p);
+    box.innerHTML=`<div style="display:flex;flex-direction:column;gap:8px">`+ops.map(o=>{
+      const cls=o.rec?"btn":"btn secondary";
+      if(o.sel)return`<div style="display:flex;gap:8px;align-items:stretch"><button class="${cls}" data-op="${o.id}" style="flex:1">${o.rec?"⭐ ":""}${esc(o.txt)}</button>`+
+        `<select class="fld" id="fichaAlvoSel" style="width:auto;max-width:48%;text-align:left">${o.sel.map(l=>`<option value="${l}"${l===o.def?" selected":""}>${esc(nomeTreino(l))}</option>`).join("")}</select></div>`;
+      return`<button class="${cls}" data-op="${o.id}">${o.rec?"⭐ ":""}${esc(o.txt)}</button>`;
+    }).join("")+`<button class="btn secondary" data-op="descartar">Descartar</button></div>`;
+  }else{
+    box.innerHTML=`<div class="btn-row" style="margin-top:0"><button class="btn secondary" data-op="desfazer">↩ Desfazer (${esc(un.rotulo)})</button></div>`;
+  }
   dock.appendChild(box);chatScroll();
-  document.getElementById("fichaOk").onclick=()=>{
-    if(!Array.isArray(S.fichaPendente))return;
-    if(!confirm("Substituir o programa atual por esta ficha? O programa atual fica guardado no backup (programas anteriores)."))return;
-    S.programasAnteriores=Array.isArray(S.programasAnteriores)?S.programasAnteriores:[];
-    S.programasAnteriores.push({substituidoEm:isoLocal(),planoNovo:"ficha-audio",program:S.program,draft:S.draft||null,
-      planoAplicado:S.settings.planoAplicado||null,planoInicio:S.settings.planoInicio||null});
-    S.settings.planoRecusado=PLANO_ID;
-    const prog={};
-    S.fichaPendente.forEach((d,i)=>{prog[LETRAS_CICLO[i]]={letra:LETRAS_CICLO[i],...d};});
-    S.program=prog;S.settings.modeloTreino=null;S.draft=null;
-    // sai do plano pré-definido, senão uma revisão futura dele sobrescreveria a ficha
-    delete S.settings.planoAplicado;delete S.settings.planoRev;delete S.settings.planoInicio;
-    S.fichaPendente=null;
-    save();
-    PROGRAMA=S.program;CICLO=Object.keys(S.program);curLetra=CICLO[0];
-    initToday();if(typeof renderModeloTreino==="function")renderModeloTreino();
-    box.remove();
-    addChat("bot","Pronto ✔ Sua ficha virou o programa do app. Abra a aba **Hoje** para registrar o treino, e ajuste o que quiser em **Ajustes → Editar exercícios**.");
-    toast("Ficha importada ✔");
-  };
-  document.getElementById("fichaNao").onclick=()=>{
-    S.fichaPendente=null;box.remove();
-    addChat("bot","Ficha descartada. Seu programa atual continua valendo.");
-  };
+  box.querySelectorAll("button[data-op]").forEach(b=>b.onclick=()=>{
+    const op=b.dataset.op;
+    if(op==="desfazer"){desfazerUltimaMudanca();return;}
+    if(op==="descartar"){S.fichaPendente=null;S.esclarecendo=null;save();addChat("bot","Ficha descartada. Seu programa atual continua valendo.");return;}
+    aplicarFichaPendente(op);
+  });
 }
 
+/* ---------- ajustes ("esqueci a rosca no A") ---------- */
+function acharEx(lista,nome){
+  const n=semAcento(nome);if(!n)return -1;
+  let i=lista.findIndex(e=>semAcento(e.nome)===n);if(i>=0)return i;
+  i=lista.findIndex(e=>{const x=semAcento(e.nome);return x.includes(n)||n.includes(x);});if(i>=0)return i;
+  const tk=n.split(" ").filter(w=>w.length>2);let best=-1,bs=0;
+  lista.forEach((e,j)=>{const x=semAcento(e.nome);const sc=tk.filter(w=>x.includes(w)).length;if(sc>bs){bs=sc;best=j;}});
+  return bs>0&&bs>=Math.ceil(tk.length/2)?best:-1;
+}
+function posicaoDe(lista,op){
+  const p=parseInt(op.posicao,10);if(p>=1)return Math.min(p-1,lista.length);
+  if(op.depoisDe){const i=acharEx(lista,op.depoisDe);if(i>=0)return i+1;}
+  if(op.antesDe){const i=acharEx(lista,op.antesDe);if(i>=0)return i;}
+  return lista.length;
+}
+/* Descobre a que treino a operação se refere: letra do programa, P1/P2… da
+   ficha pendente, nome do treino ou — sem referência — o contexto recente. */
+function resolverTreino(ref,ctx){
+  const s=String(ref??"").trim(),up=s.toUpperCase();
+  const m=up.match(/^P\s*(\d+)$/);
+  if(m&&ctx.pend&&ctx.pend.dias[+m[1]-1])return{onde:"pend",i:+m[1]-1};
+  const l=letraValida(up)||letraDoNome(s);
+  if(l&&ctx.pend){const i=ctx.pend.dias.findIndex(d=>d.letraAlvo===l);if(i>=0&&!ctx.prog[l])return{onde:"pend",i};}
+  if(l&&ctx.prog[l])return{onde:"prog",l};
+  const n=semAcento(s);
+  if(n){
+    for(const k of Object.keys(ctx.prog))if(semAcento(ctx.prog[k].nome)===n)return{onde:"prog",l:k};
+    if(ctx.pend){const i=ctx.pend.dias.findIndex(d=>semAcento(d.nome)===n);if(i>=0)return{onde:"pend",i};}
+  }
+  if(!n){
+    if(ctx.pend&&ctx.pend.dias.length===1)return{onde:"pend",i:0};
+    const u=S.settings.ultimoTreinoEditado;if(u&&ctx.prog[u])return{onde:"prog",l:u};
+  }
+  return null;
+}
+function numOuNull(v){const n=parseFloat(String(v??"").replace(",","."));return isFinite(n)?n:null;}
+function executarAjuste(data){
+  const ops=(Array.isArray(data.operacoes)?data.operacoes:Array.isArray(data.ops)?data.ops:[]).filter(o=>o&&typeof o==="object");
+  const pend=fichaPend();
+  const ctx={prog:clonar(S.program||{}),pend:pend?clonar(pend):null};
+  const feitos={prog:{},pend:{}},falhas=[];
+  ops.forEach(op=>{
+    const acao=semAcento(op.acao||op.tipo||"");
+    const alvo=resolverTreino(op.treino??op.dia??"",ctx);
+    if(!alvo){falhas.push(`não achei o treino “${op.treino||"?"}”`);return;}
+    const pr=alvo.onde==="prog";
+    const dia=pr?ctx.prog[alvo.l]:ctx.pend.dias[alvo.i];
+    const rot=pr?`treino ${alvo.l}`:`“${dia.nome}”`;
+    const lista=dia.exercicios;
+    const reg=t=>{const k=pr?alvo.l:alvo.i;(feitos[alvo.onde][k]=feitos[alvo.onde][k]||[]).push(t);};
+    const achar=()=>{const i=acharEx(lista,op.nome||op.exercicioAtual||(op.exercicio&&op.exercicio.nome)||"");if(i<0)falhas.push(`não achei “${op.nome||"?"}” no ${rot}`);return i;};
+    if(/^excluir.?treino|^apagar.?treino|^remover.?treino/.test(acao)){
+      if(pr){if(Object.keys(ctx.prog).length<=1){falhas.push("o programa não pode ficar sem nenhum treino");return;}delete ctx.prog[alvo.l];(feitos.prog[alvo.l]=feitos.prog[alvo.l]||[]).push("🗑️ treino excluído");}
+      else{ctx.pend.dias[alvo.i]._excluir=true;(feitos.pend[alvo.i]=feitos.pend[alvo.i]||[]).push("🗑️ treino tirado da ficha");}
+      return;
+    }
+    if(/^(adicion|inclu|acrescent|inser|coloc)/.test(acao)){
+      const ex=normalizarUmEx(op.exercicio||op);if(!ex){falhas.push("faltou o nome do exercício a incluir");return;}
+      if(lista.some(e=>semAcento(e.nome)===semAcento(ex.nome))){falhas.push(`${ex.nome} já está no ${rot}`);return;}
+      const pos=posicaoDe(lista,op);lista.splice(pos,0,ex);
+      reg(`➕ ${fmtEx(ex)}${pos<lista.length-1?` (na posição ${pos+1})`:""}`);
+    }else if(/^(remov|exclu|tir|apag|delet)/.test(acao)){
+      const i=achar();if(i<0)return;
+      if(lista.length<=1){falhas.push(`o ${rot} ficaria vazio — para apagar o treino inteiro, peça “exclui o ${rot}”`);return;}
+      const[x]=lista.splice(i,1);reg(`➖ ${x.nome}`);
+    }else if(/^(substitu|troc)/.test(acao)){
+      const i=achar();if(i<0)return;
+      const old=lista[i],raw={...(op.exercicio||{})};
+      if(raw.reps==null)["sets","repMin","repMax"].forEach(k=>{if(raw[k]==null)raw[k]=old[k];});
+      const ex=normalizarUmEx(raw);if(!ex){falhas.push(`faltou o exercício que entra no lugar de ${old.nome}`);return;}
+      lista[i]=ex;reg(`🔁 ${old.nome} → ${fmtEx(ex)}`);
+    }else if(/^(alter|mud|edit|ajust|aument|diminu|reduz)/.test(acao)){
+      const i=achar();if(i<0)return;
+      const e=lista[i],antes=fmtEx(e),c=op.campos&&typeof op.campos==="object"?{...op,...op.campos}:op;
+      const sets=parseInt(c.sets??c.series,10);if(sets>0&&sets<=10)e.sets=sets;
+      let rMin=parseInt(c.repMin,10),rMax=parseInt(c.repMax,10);
+      if(!(rMin>0)&&!(rMax>0)&&c.reps!=null){const fx=faixaReps(c.reps);rMin=fx[0];rMax=fx[1];}
+      if(rMin>0)e.repMin=rMin;if(rMax>0)e.repMax=rMax;
+      if(rMin>0&&!(rMax>0)&&e.repMax<rMin)e.repMax=rMin;
+      if(rMax>0&&!(rMin>0)&&e.repMin>rMax)e.repMin=rMax;
+      const carga=numOuNull(c.carga??c.peso);if(carga!=null)e.ref=carga>0?carga:null;
+      if(TIPOS_VALIDOS.includes(String(c.tipoExercicio||"").toLowerCase()))e.tipo=String(c.tipoExercicio).toLowerCase();
+      const nn=String(c.novoNome||"").trim();if(nn)e.nome=nn.slice(0,60);
+      const depois=fmtEx(e);if(depois===antes){falhas.push(`não entendi o que mudar em ${e.nome}`);return;}
+      reg(`✏️ ${antes} → ${depois}`);
+    }else if(/^(mov|reorden|passa|inverte)/.test(acao)){
+      const i=achar();if(i<0)return;
+      const[x]=lista.splice(i,1);const pos=posicaoDe(lista,op);lista.splice(pos,0,x);reg(`↕️ ${x.nome} agora é o ${pos+1}º`);
+    }else if(/^renome/.test(acao)){
+      const nn=String(op.novoNome||op.nomeTreino||"").trim();
+      if(nn)dia.nome=nn.slice(0,40);if(op.foco!=null&&String(op.foco).trim())dia.foco=String(op.foco).trim().slice(0,60);
+      if(!nn&&op.foco==null){falhas.push("faltou o nome novo do treino");return;}
+      reg(`🏷️ agora: ${dia.nome}${dia.foco?` — ${dia.foco}`:""}`);
+    }else falhas.push(`não entendi o pedido “${op.acao||"?"}”`);
+  });
+  const mudouPend=Object.keys(feitos.pend).length>0,mudouProg=Object.keys(feitos.prog).length>0;
+  const fal=falhas.length?`\n\n⚠️ Não fiz: ${falhas.join("; ")}.`:"";
+  if(!mudouPend&&!mudouProg){
+    addChat("bot",`Não consegui aplicar essa mudança${falhas.length?`: ${falhas.join("; ")}`:""}.\n\nTente dizer o treino e o exercício, por exemplo: “acrescenta rosca direta 3x12 no treino A” ou “troca o supino reto do B por supino inclinado”. Também dá para editar em **Ajustes → Editar exercícios**.`);
+    return;
+  }
+  let txt="";
+  if(mudouProg){
+    const letras=Object.keys(feitos.prog);
+    gravarPrograma(ctx.prog,letras.length>1?`ajuste nos treinos ${letras.join(", ")}`:`ajuste no treino ${letras[0]}`,letras.filter(l=>ctx.prog[l]));
+    txt+=letras.map(l=>{
+      const d=S.program[l];
+      return d?`**${nomeTreino(l)} atualizado ✔**\n${feitos.prog[l].join("\n")}\n\nComo ficou:\n${listaEx(d)}`:`**Treino ${l}** ${feitos.prog[l].join(" ")}`;
+    }).join("\n\n");
+    txt+="\n\nSe não era isso, toque em **↩ Desfazer**.";
+  }
+  if(mudouPend){
+    ctx.pend.dias=ctx.pend.dias.filter(d=>!d._excluir&&d.exercicios.length);
+    S.fichaPendente=ctx.pend.dias.length?ctx.pend:null;
+    const linhas=Object.keys(feitos.pend).map(i=>feitos.pend[i].join("\n")).join("\n");
+    txt+=(txt?"\n\n":"")+`**Corrigi a ficha que você ainda não salvou ✔**\n${linhas}`+
+      (S.fichaPendente?`\n\n${corpoPendente(S.fichaPendente.dias)}\n\n${perguntaDestino(S.fichaPendente.dias)}`:"\n\nA ficha ficou vazia e foi descartada.");
+  }
+  save();addChat("bot",txt+fal);
+  toast("Treino ajustado ✔");
+}
+
+/* ---------- interpretação de texto/áudio ---------- */
+const RX_VERBO_TREINO=/\b(adicion|acrescent|inclu|insir|insere|coloc|bot[ae]|poe|ponha|esqueci|faltou|falta|tir[ae]|remov|exclu|apag|troc|substitu|mud[ae]|alter|aument|diminu|reduz|renome|passa|sobe|move|inverte|corrig)/;
+const RX_EXERC_TREINO=/(supino|agachament|rosca|leg ?press|remada|puxada|pulldown|pull ?down|desenvolviment|extensora|flexora|cadeira|mesa flexora|crucifix|triceps|biceps|panturrilha|stiff|terra|elevacao|abdominal|abdomen|prancha|afundo|bulgaro|hack|voador|peck|crossover|cross over|face ?pull|encolhiment|glute|abdu[cç]|adu[cç]|serrote|barra fixa|paralela|mergulho|levantamento|exercicio|series?\b|repeticoes|polia|halter|smith|pulley|banco|pullover|scott|martelo|frances|testa|corda|coice|recuo|passada|cardio|esteira|bike)/;
+const RX_SERIE_TREINO=/\b\d+\s*(x|×|por)\s*\d+/g;
+const RX_NOME_TREINO=/\b(treino|ficha)\s*([a-f]|[1-6])\b/;
+function pareceTreino(q){
+  if(typeof SUGGEST!=="undefined"&&SUGGEST.includes(q))return false;
+  const s=semAcento(q);
+  const series=(s.match(RX_SERIE_TREINO)||[]).length;
+  const exer=RX_EXERC_TREINO.test(s)||series>0;
+  const nomeT=RX_NOME_TREINO.test(s);
+  if(series>=2)return true;
+  if(nomeT&&exer)return true;
+  if(RX_VERBO_TREINO.test(s)&&(exer||nomeT))return true;
+  if(fichaPend()&&(RX_VERBO_TREINO.test(s)||exer))return true;
+  return false;
+}
+function contextoProgramaIA(){
+  const p=S.program||{};
+  const linhas=Object.keys(p).map(l=>`${l} · ${p[l].nome}${p[l].foco?` (${p[l].foco})`:""}: `+
+    p[l].exercicios.map((e,i)=>`${i+1}) ${e.nome} ${e.sets}x${e.repMin}${e.repMax!==e.repMin?"-"+e.repMax:""}${e.ref?` ${e.ref}kg`:""}`).join("; "));
+  const pend=fichaPend();
+  const lp=pend?pend.dias.map((d,i)=>`P${i+1} · ${d.nome}${d.letraAlvo?` (a pessoa chamou de treino ${d.letraAlvo})`:""}: `+
+    d.exercicios.map((e,j)=>`${j+1}) ${e.nome} ${e.sets}x${e.repMin}${e.repMax!==e.repMin?"-"+e.repMax:""}`).join("; ")):[];
+  const u=S.settings.ultimoTreinoEditado;
+  return `PROGRAMA SALVO NO APP ${S.settings.fichaPeloCoach?"(montado pela própria pessoa)":"(modelo pronto do app — a pessoa ainda não mandou a ficha dela)"}:\n${linhas.join("\n")||"(vazio)"}\n`+
+    (lp.length?`\nFICHA PENDENTE (a pessoa mandou e ainda NÃO confirmou onde salvar):\n${lp.join("\n")}\n`:"")+
+    (u&&p[u]?`\nÚLTIMO TREINO QUE A PESSOA MEXEU: ${u}\n`:"");
+}
+function regrasTreinoIA(){return `Classifique em "tipo":
+ • "ficha" — a pessoa está MANDANDO treino(s) NOVO(S) com a lista de exercícios (um ou vários: Treino A/B/C, segunda/quarta, push/pull...). Mesmo que seja só UM treino (ex.: só o Treino B), é "ficha". Se ela manda de novo um treino inteiro que já existe (ex.: "o treino A na verdade é: ..."), também é "ficha".
+ • "ajuste" — a pessoa quer MUDAR pontualmente um treino que já existe no PROGRAMA SALVO ou na FICHA PENDENTE: incluir um exercício que esqueceu, tirar, trocar um por outro, mudar séries/repetições/carga, mudar a ordem, renomear ou excluir um treino.
+ • "esclarecer" — é claramente um pedido de ficha/ajuste, mas falta algo essencial e não dá para deduzir (ex.: incluir exercício sem dizer em qual treino, havendo vários treinos e nenhuma pista).
+ • "conversa" — qualquer outra coisa (pergunta, dúvida, relato do treino que fez, recado ao coach).
+
+SE FOR "ficha", use este formato:
+${regrasFicha()}
+
+SE FOR "ajuste": {"tipo":"ajuste","operacoes":[...]} com uma ou mais operações destas:
+ {"acao":"adicionar","treino":"A","exercicio":{"nome":"Rosca direta","tipo":"isolador","sets":3,"repMin":10,"repMax":12,"carga":null},"posicao":null,"depoisDe":null,"antesDe":null}
+ {"acao":"remover","treino":"A","nome":"Crucifixo"}
+ {"acao":"substituir","treino":"B","nome":"Supino reto","exercicio":{"nome":"Supino inclinado","tipo":"composto","sets":null,"repMin":null,"repMax":null,"carga":null}}
+ {"acao":"alterar","treino":"A","nome":"Leg press","sets":4,"repMin":null,"repMax":null,"carga":120,"novoNome":null}
+ {"acao":"mover","treino":"A","nome":"Agachamento","posicao":1,"depoisDe":null,"antesDe":null}
+ {"acao":"renomear","treino":"C","novoNome":"Pernas","foco":"Quadríceps e glúteos"}
+ {"acao":"excluir_treino","treino":"F"}
+Regras do ajuste:
+ - "treino" = a LETRA do programa salvo (A–F) ou "P1","P2"... para um treino da FICHA PENDENTE.
+ - "nome" = o exercício EXATAMENTE como está escrito na lista acima.
+ - Sem treino dito: havendo FICHA PENDENTE, o ajuste é nela; senão, use o treino onde aquele exercício está; para incluir exercício novo, use o ÚLTIMO TREINO QUE A PESSOA MEXEU se houver ("esqueci", "faltou" quase sempre se referem a ele); se ainda assim for impossível saber, use "esclarecer".
+ - "adicionar" sem posição dita = no fim (posicao/depoisDe/antesDe null). "posicao" começa em 1 ("primeiro exercício" = 1).
+ - Em "alterar", preencha só o que muda; o resto null. "10 repetições" → repMin 10 e repMax 10; "de 8 a 12" → 8 e 12; "uma série a mais" → sets atual + 1.
+ - Em "substituir", se a pessoa não disser séries/repetições do novo, deixe null (o app mantém as do exercício trocado).
+ - Para exercício novo valem as regras de "tipo" e de grafia da ficha. Se não disser séries, use 3; se não disser repetições, 8 e 12.
+ - Várias mudanças na mesma mensagem = várias operações, na ordem em que foram pedidas.
+
+SE FOR "esclarecer": {"tipo":"esclarecer","pergunta":"pergunta curta e direta para a pessoa, em português"}
+SE FOR "conversa": {"tipo":"conversa"}`;}
+function promptEsclarecendo(esc0){
+  return esc0?`\nCONVERSA EM ANDAMENTO: a pessoa tinha pedido “${esc0.msg}” e o coach perguntou “${esc0.pergunta}”. A mensagem atual é a RESPOSTA — junte as duas para decidir (se ela mudou de assunto, trate só a mensagem atual).\n`:"";
+}
+async function interpretarTexto(q,esc0){
+  const prompt=`Você interpreta mensagens que a pessoa escreve para o coach de um app de treino.\n\n${contextoProgramaIA()}${promptEsclarecendo(esc0)}\nMENSAGEM DA PESSOA:\n"""${q}"""\n\n${regrasTreinoIA()}\n\nResponda APENAS um JSON válido, sem texto extra e sem markdown.`;
+  const g=await geminiCall({contents:[{role:"user",parts:[{text:prompt}]}],
+    generationConfig:{responseMimeType:"application/json",temperature:0.1,maxOutputTokens:16384}});
+  return{data:parseJsonIA(g.texto),g};
+}
+/* true = a mensagem era sobre montar/ajustar treino e já foi tratada. */
+function tratarTreinoIA(data,origem,msg){
+  if(!data||typeof data!=="object")return false;
+  const tipo=semAcento(data.tipo);
+  if(tipo==="ficha"||(!tipo&&diasDaFicha(data).length)){proporFicha(data,origem);return true;}
+  if(tipo==="ajuste"){executarAjuste(data);return true;}
+  if(tipo==="esclarecer"&&data.pergunta){S.esclarecendo={msg:String(msg||"").slice(0,600),pergunta:String(data.pergunta).slice(0,300)};addChat("bot",String(data.pergunta));return true;}
+  return false;
+}
+const RX_DESFAZER=/^(desfaz|desfazer|desfaca|desfa[cz]a isso|volta como (estava|era)|voltar como (estava|era)|cancela (isso|a mudanca|o ajuste))\b/;
+
 /* Formato e regras da ficha — usado pela leitura de imagem e pela de áudio. */
-function regrasFicha(){return `{"tipo":"ficha","dias":[{"nome":"Treino A","foco":"Peito e tríceps","exercicios":[{"nome":"Supino reto","tipo":"composto","sets":4,"repMin":8,"repMax":12,"carga":60}]}]}
+function regrasFicha(){return `{"tipo":"ficha","dias":[{"nome":"Treino A","letra":"A","foco":"Peito e tríceps","exercicios":[{"nome":"Supino reto","tipo":"composto","sets":4,"repMin":8,"repMax":12,"carga":60}]}]}
 Regras para a ficha:
  - Um objeto em "dias" para CADA treino distinto (Treino A/B/C, Ficha 1/2, Segunda/Quarta, Push/Pull...). Se a ficha tiver um treino só, devolva um único dia.
+ - "letra": a letra do treino SÓ se estiver escrita/dita ("Treino B" → "B"; "Treino 2"/"Ficha 2" → "B"); senão null. Não invente letra.
  - "tipo" de cada exercício deve ser um destes: "composto" (multiarticular: agachamento, supino, remada, terra, desenvolvimento, leg press), "isolador" (monoarticular: rosca, tríceps, elevação lateral, extensora, panturrilha), "unilateral" (um lado por vez: serrote, afundo, flexora unilateral) ou "iso-tempo" (sustentação por tempo: prancha, dead hang).
  - Expanda abreviações para o nome por extenso ("sup inc halt" → "Supino inclinado com halteres"; "cad ext" → "Cadeira extensora").
  - Quando o exercício corresponder a um destes nomes, use EXATAMENTE a grafia da lista: ${Object.values(exLibFicha()).map(e=>e.nome).join("; ")}
@@ -2562,32 +2915,29 @@ async function handleAudio(blob,dur){
     const env=wav||blob;
     const mime=wav?"audio/wav":(String(blob.type||"audio/webm").split(";")[0]);
     const b64=(await blobParaDataUrl(env)).split(",")[1];
+    const esc0=S.esclarecendo||null;S.esclarecendo=null;
     const prompt=`Você recebe um ÁUDIO em português do Brasil gravado por alguém que usa um app de treino, falando com o coach.
 
-PRIMEIRO transcreva fielmente o que a pessoa disse em "transcricao". Depois classifique em "tipo":
- • "ficha" — a pessoa está DITANDO um programa/ficha de treino (lista de exercícios, de preferência com séries e repetições, para um ou vários treinos: A/B/C, segunda/quarta, push/pull...);
- • "conversa" — qualquer outra coisa (pergunta, relato do treino, dúvida, recado ao coach).
+PRIMEIRO transcreva fielmente o que a pessoa disse em "transcricao" — inclua esse campo em QUALQUER resposta. Depois classifique.
 
-Responda APENAS um JSON válido, sem texto extra e sem markdown.
+${contextoProgramaIA()}${promptEsclarecendo(esc0)}
+${regrasTreinoIA()}
 
-SE FOR "conversa": {"tipo":"conversa","transcricao":"..."}
-
-SE FOR "ficha", use este formato, acrescentando "transcricao":
-${regrasFicha()}
+Responda APENAS um JSON válido, sem texto extra e sem markdown, sempre com "transcricao".
 Regras extras para fala:
  - Números falados viram números ("quatro de dez a doze" → sets 4, repMin 10, repMax 12; "três por quinze" → sets 3, repMin 15, repMax 15).
  - Se a pessoa não disser séries, use 3; se não disser repetições, use 8 e 12.
  - "carga" só se ela falar o peso; senão null.
  - Ignore hesitações, correções e repetições da fala ("não, peraí, é quatro séries" → use a versão corrigida).
- - Se ela ditar os treinos sem nomeá-los, chame de "Treino A", "Treino B"... na ordem em que aparecem.`;
+ - Se ela ditar os treinos sem nomeá-los, chame de "Treino A", "Treino B"... na ordem em que aparecem (e "letra" null).
+ - "esqueci", "faltou", "coloca também", "tira", "troca" sobre um treino existente = "ajuste", não "ficha".`;
     const g=await geminiCall({contents:[{role:"user",parts:[{text:prompt},{inline_data:{mime_type:mime,data:b64}}]}],
       generationConfig:{responseMimeType:"application/json",temperature:0.1,maxOutputTokens:16384}},setStatus);
     const data=parseJsonIA(g.texto);tmp.remove();
     if(!data){addChat("user",`🎤 (áudio de ${seg}s)`);addChat("bot","Não consegui entender o áudio.\n\n"+(g.texto?"Tente gravar de novo num lugar mais silencioso, falando perto do celular.":gemErroMsg(g)));return;}
     const fala=String(data.transcricao||"").trim();
     addChat("user",`🎤 ${fala||`(áudio de ${seg}s)`}`);
-    const tipo=String(data.tipo||"").toLowerCase();
-    if(tipo==="ficha"||(!tipo&&diasDaFicha(data).length)){proporFicha(data,"audio");return;}
+    if(tratarTreinoIA(data,"audio",esc0?`${esc0.msg} → ${fala}`:fala))return;
     if(!fala){addChat("bot","Não consegui entender o que foi dito. Tente gravar de novo, falando perto do celular.");return;}
     const t2=document.createElement("div");t2.className="msg bot";t2.textContent="…";log.appendChild(t2);chatScroll();
     const ans=await coachReply(fala);t2.remove();addChat("bot",ans);
@@ -2600,10 +2950,11 @@ async function handleImages(imgs){
   if(!S.settings.geminiKey){addChat("bot","Para eu **ler os prints automaticamente** preciso do Gemini ativo (grátis, em Ajustes). Sem ele, me diga os números: pontuação do sono, recuperação física %, ciclos, profundo e REM (min), ou o peso da balança — eu registro no diário.");return;}
   const log=document.getElementById("chatLog");const tmp=document.createElement("div");tmp.className="msg bot";tmp.textContent=n===1?"Lendo o print…":`Lendo os ${n} prints…`;log.appendChild(tmp);chatScroll();
   const setStatus=t=>{tmp.textContent=(n===1?"Lendo o print… ":`Lendo os ${n} prints… `)+t;chatNoFim();};
-  const prompt=`Você recebe ${n===1?"uma imagem":`${n} imagens`} de aplicativos de saúde e alimentação.
+  const prompt=`Você recebe ${n===1?"uma imagem":`${n} imagens`} de aplicativos de saúde, alimentação ou treino.
 
 PRIMEIRO classifique o conteúdo em "tipo":
  • "saude" — telas de SONO (Samsung Health: pontuação, fatores, fases) e/ou BALANÇA / composição corporal;
+ • "ficha" — uma ficha/planilha de treino: lista de exercícios com séries e repetições (print de app, foto de papel, caderno ou quadro de academia), mesmo que seja de um treino só;
  • "alimentacao" — refeições/alimentação: diário alimentar, lista do que comeu com calorias e macros, app de dieta, rótulo nutricional ou foto de prato;
  • "outro" — qualquer outra coisa.
 
@@ -2612,6 +2963,9 @@ Responda APENAS um JSON válido, sem texto extra e sem markdown.
 SE FOR "saude": combine os dados de TODAS as imagens num único resultado (se um campo aparecer em mais de uma, use o mais específico). Use null quando o campo não aparecer:
 {"tipo":"saude","sonoPont":num,"recFisica":num,"recMental":num,"descanso":num,"ciclos":num,"profundoMin":num,"remMin":num,"acordadoMin":num,"leveMin":num,"spo2":num,"dormiuInicio":"HH:MM","dormiuFim":"HH:MM","tempoRealMin":num,"pesoKg":num,"imc":num,"gorduraPct":num,"massaMuscularPct":num,"gorduraKg":num,"dataColeta":"AAAA-MM-DD"}
 Converta horas:min em minutos (ex.: 1h12 = 72). Use ponto como separador decimal.
+
+SE FOR "ficha", use este formato:
+${regrasFicha()}
 
 ${PROMPT_ALIMENTACAO}
 
@@ -2624,8 +2978,9 @@ SE FOR "outro": {"tipo":"outro","motivo":"descreva em uma frase o que a imagem m
     const data=parseJsonIA(g.texto);tmp.remove();
     if(!data){addChat("bot","Não consegui ler "+(n===1?"a imagem":"as imagens")+".\n\n"+(g.texto?"A IA respondeu, mas não num formato que eu entenda. Tente de novo com um print mais nítido.":gemErroMsg(g)));return;}
     const tipoLido=String(data.tipo||"").toLowerCase();
+    if(tipoLido==="ficha"||(!tipoLido&&diasDaFicha(data).length)){ proporFicha(data,"foto"); return; }
     if(tipoLido==="alimentacao"||(!tipoLido&&Array.isArray(data.refeicoes))){ registrarRefeicoesDoPrint(data); return; }
-    if(tipoLido==="outro"){addChat("bot",`Não reconheci ${n===1?"essa imagem":"essas imagens"} como sono, balança ou alimentação.${data.motivo?` Parece ser: ${esc(data.motivo)}.`:""}`);return;}
+    if(tipoLido==="outro"){addChat("bot",`Não reconheci ${n===1?"essa imagem":"essas imagens"} como sono, balança, alimentação ou ficha de treino.${data.motivo?` Parece ser: ${esc(data.motivo)}.`:""}`);return;}
     // usa a data do próprio print quando ela aparecer; senão, hoje
     const iso=(typeof data.dataColeta==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(data.dataColeta))?data.dataColeta:todayISO();
     const e={data:iso};

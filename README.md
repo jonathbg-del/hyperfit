@@ -6,6 +6,7 @@ Funciona 100% offline no navegador; dados ficam no aparelho (localStorage) com b
 ## Recursos
 - **Hoje** — treino do ciclo com cargas de referência, gate de sono e registro rápido de séries.
 - **Coach** — leitura do dia, treino de hoje e resumo pós-treino (por regras; opcionalmente com IA Gemini, inclusive lendo prints do sono). Botão 🎤 para gravar áudio: dite o treino (A, B, C…) e o coach monta o programa, ou faça uma pergunta falando.
+- **Montar a ficha pelo Coach** — mande um treino de cada vez (foto 📎, áudio 🎤 ou digitando "Treino B: puxada 4x10, remada 3x8-10…"). A cada treino o coach pergunta se é para **adicionar como próximo**, **substituir** um treino existente ou começar o programa do zero. Esqueceu ou quer trocar algo? É só dizer ("faltou rosca direta 3x12 no A", "troca o supino do B por inclinado", "tira o crucifixo", "leg press com 4 séries") — vale também para a ficha que ainda não foi salva. Toda mudança tem **↩ Desfazer**.
 - **Progresso** — indicadores clicáveis com histórico e período ajustável (dia/semana/mês/ano).
 - **Diário** — sono (pontuação, recuperação, ciclos, profundo, REM), peso, humor/energia/ansiedade.
 - **Nutri** — metas de macros e cálculo por gramas (base de alimentos embutida).
