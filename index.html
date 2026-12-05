@@ -3165,7 +3165,22 @@ async function fbSignIn(){if(!FB.ready){await fbConnect();}if(!FB.ready)return;t
 async function fbSignOut(){try{if(FB.auth)await FB.signOut(FB.auth);}catch(e){}}
 function fbDocRef(){return FB._doc(FB.db,"hyperfit",FB.user.uid);}
 async function fbPull(){if(!FB.user)return null;const snap=await FB._getDoc(fbDocRef());return snap.exists()?snap.data():null;}
-async function fbPush(){if(!FB.user)return;try{await FB._setDoc(fbDocRef(),{state:JSON.stringify(S),updatedAt:S.updatedAt||Date.now(),email:FB.user.email||""});S.syncedAt=Date.now();localStorage.setItem(KEY,JSON.stringify(S));setSyncStatus("Sincronizado ✔ ("+FB.user.email+")");}catch(e){setSyncStatus("Erro ao enviar: "+(e.code||e.message||""));}}
+/* Registros vindos do acompanhamento no ChatGPT (gravados na nuvem pelo Jarvis: peso, sono, água, refeições).
+   Antes de enviar, junta o que a nuvem tem e este aparelho ainda não — assim o envio do celular não apaga esses registros.
+   Só preenche campos vazios e só acrescenta refeições novas; nunca altera o que foi registrado aqui. */
+function mesclarChatgpt(C){let n=0;if(!C)return 0;
+  (C.diary||[]).forEach(e=>{const campos=e.chatgptCampos||(e.fonteSync==="chatgpt"?Object.keys(e).filter(k=>!["data","fonteSync","chatgptCampos","obs"].includes(k)):[]);if(!campos.length)return;
+    let l=S.diary.find(x=>x.data===e.data);if(!l){l={data:e.data,fonteSync:"chatgpt"};S.diary.push(l);}
+    campos.forEach(k=>{if((l[k]==null||l[k]==="")&&e[k]!=null){l[k]=e[k];n++;}});
+    if(!l.obs&&e.obs&&campos.includes("sonoPont"))l.obs=e.obs;
+    l.chatgptCampos=[...new Set([...(l.chatgptCampos||[]),...campos])];});
+  (C.meals||[]).forEach(m=>{if(m.origem!=="chatgpt"||!m.syncId)return;if(S.meals.some(x=>x.syncId===m.syncId))return;S.meals.push(m);n++;});
+  if(n){S.diary.sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+    try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
+    ["initToday","initDiary","renderNutri","renderProgress","renderWater"].forEach(f=>{try{if(typeof window[f]==="function")window[f]();}catch(e){}});}
+  return n;}
+async function fbPush(){if(!FB.user)return;try{try{const c=await fbPull();if(c&&c.state)mesclarChatgpt(JSON.parse(c.state));}catch(e){}
+  await FB._setDoc(fbDocRef(),{state:JSON.stringify(S),updatedAt:S.updatedAt||Date.now(),email:FB.user.email||""});S.syncedAt=Date.now();localStorage.setItem(KEY,JSON.stringify(S));setSyncStatus("Sincronizado ✔ ("+FB.user.email+")");}catch(e){setSyncStatus("Erro ao enviar: "+(e.code||e.message||""));}}
 function adotarNuvem(cloud){const ns=Object.assign(freshState(),JSON.parse(cloud.state));ns.updatedAt=cloud.updatedAt||Date.now();ns.syncedAt=Date.now();localStorage.setItem(KEY,JSON.stringify(ns));location.reload();}
 /* Este aparelho tem trabalho local que a nuvem não conhece? */
 function temTrabalhoLocal(){return S.sessions.length>0||S.meals.length>0||S.chat.length>0||JSON.stringify(S.diary)!==JSON.stringify(DIARIO_SEED);}
